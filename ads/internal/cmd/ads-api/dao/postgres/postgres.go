@@ -200,6 +200,55 @@ func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID) error {
 	return nil
 }
 
+// LockPublications takes a transaction-scoped advisory lock on the owner, so that two concurrent publications cannot both pass the quota check.
+func (d *DAO) LockPublications(ctx context.Context, owner domain.UserID) error {
+	if d.tx == nil {
+		return errors.New("unable to lock publications outside a transaction")
+	}
+
+	if _, err := d.tx.ExecContext(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "ad_publications:"+string(owner)); err != nil {
+		return fmt.Errorf("unable to lock publications: %w", err)
+	}
+
+	return nil
+}
+
+// ListPublications returns, oldest first, the moments owner published an ad since the given time.
+func (d *DAO) ListPublications(ctx context.Context, owner domain.UserID, since time.Time) ([]time.Time, error) {
+	const query = `SELECT published_at FROM ad_publications WHERE user_id = $1::uuid AND published_at > $2 ORDER BY published_at`
+
+	rows, err := d.runner().QueryContext(ctx, query, string(owner), since)
+	if err != nil {
+		return nil, fmt.Errorf("unable to list publications: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+
+	var published []time.Time
+	for rows.Next() {
+		var at time.Time
+		if err := rows.Scan(&at); err != nil {
+			return nil, fmt.Errorf("unable to scan publication: %w", err)
+		}
+
+		published = append(published, at)
+	}
+
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("unable to read publications: %w", err)
+	}
+
+	return published, nil
+}
+
+// RecordPublication logs that owner just published an ad.
+func (d *DAO) RecordPublication(ctx context.Context, owner domain.UserID) error {
+	if _, err := d.runner().ExecContext(ctx, `INSERT INTO ad_publications (user_id) VALUES ($1::uuid)`, string(owner)); err != nil {
+		return fmt.Errorf("unable to record publication: %w", err)
+	}
+
+	return nil
+}
+
 // GetImportBatch returns a recorded bulk import, or dao.ErrNotFound.
 func (d *DAO) GetImportBatch(ctx context.Context, owner domain.UserID, key string) (adsdao.ImportBatch, error) {
 	const query = `SELECT request_hash, ad_ids FROM import_batches WHERE user_id = $1::uuid AND idempotency_key = $2`

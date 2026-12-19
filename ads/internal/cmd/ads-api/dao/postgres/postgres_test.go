@@ -349,3 +349,40 @@ func TestImportBatch(t *testing.T) {
 		assert.ErrorIs(t, err, adsdao.ErrNotFound)
 	})
 }
+
+func TestPublications(t *testing.T) {
+	ctx := context.Background()
+	since := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	t.Run("lists publications since a time", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		first, second := since.Add(time.Hour), since.Add(2*time.Hour)
+		mock.ExpectQuery("SELECT published_at FROM ad_publications").
+			WithArgs("user-1", since).
+			WillReturnRows(sqlmock.NewRows([]string{"published_at"}).AddRow(first).AddRow(second))
+
+		got, err := dao.ListPublications(ctx, "user-1", since)
+
+		require.NoError(t, err)
+		assert.Equal(t, []time.Time{first, second}, got)
+	})
+
+	t.Run("records a publication", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("INSERT INTO ad_publications").WithArgs("user-1").WillReturnResult(sqlmock.NewResult(1, 1))
+
+		require.NoError(t, dao.RecordPublication(ctx, "user-1"))
+	})
+
+	t.Run("locks inside a transaction only", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		assert.Error(t, dao.LockPublications(ctx, "user-1"))
+
+		mock.ExpectBegin()
+		mock.ExpectExec("pg_advisory_xact_lock").WillReturnResult(sqlmock.NewResult(0, 0))
+		tx, err := dao.Begin(ctx)
+		require.NoError(t, err)
+
+		require.NoError(t, tx.LockPublications(ctx, "user-1"))
+	})
+}

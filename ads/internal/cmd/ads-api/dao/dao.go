@@ -2,6 +2,7 @@ package dao
 
 import (
 	"context"
+	"time"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 )
@@ -14,6 +15,12 @@ type Store interface {
 	GetAdByID(ctx context.Context, id domain.AdID) (domain.Ad, error)
 	// SearchAds returns all ads matching the filters.
 	SearchAds(ctx context.Context, req SearchAdsRequest) ([]domain.Ad, error)
+	// LockPublications serializes, until the end of the surrounding transaction, the callers publishing ads for owner. It must be called on a Tx.
+	LockPublications(ctx context.Context, owner domain.UserID) error
+	// ListPublications returns, oldest first, the moments owner published an ad since the given time.
+	ListPublications(ctx context.Context, owner domain.UserID, since time.Time) ([]time.Time, error)
+	// RecordPublication logs that owner just published an ad.
+	RecordPublication(ctx context.Context, owner domain.UserID) error
 	// GetImportBatch returns the result of a previous bulk import made by owner with the given idempotency key, or ErrNotFound.
 	GetImportBatch(ctx context.Context, owner domain.UserID, key string) (ImportBatch, error)
 	// SaveImportBatch records the result of a bulk import. It returns ErrImportExists when the key was already used by owner, including by a concurrent transaction.

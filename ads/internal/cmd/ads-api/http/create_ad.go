@@ -2,7 +2,10 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
+	"math"
 	"net/http"
+	"strconv"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
@@ -44,6 +47,14 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			OwnerID:    domain.UserID(middleware.UserIDFromRequest(r)),
 		})
 		if err != nil {
+			var quotaErr usecase.QuotaExceededError
+			if errors.As(err, &quotaErr) {
+				rw.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(quotaErr.RetryAfter.Seconds()))))
+				rw.WriteHeader(http.StatusTooManyRequests)
+
+				return
+			}
+
 			rw.WriteHeader(http.StatusInternalServerError)
 			return
 		}

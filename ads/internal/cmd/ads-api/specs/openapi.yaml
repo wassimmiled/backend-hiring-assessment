@@ -102,6 +102,12 @@ paths:
           description: Malformed or unknown request body field.
         "401":
           description: Missing Authorization header.
+        "429":
+          description: The user already published 5 ads during the last 24 hours (bulk imports do not count). The Retry-After header gives the number of seconds before the next ad can be published.
+          headers:
+            Retry-After:
+              schema:
+                type: integer
         "500":
           description: Unexpected server error.
 
