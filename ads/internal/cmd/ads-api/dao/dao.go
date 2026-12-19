@@ -14,6 +14,8 @@ type Store interface {
 	GetAdByID(ctx context.Context, id domain.AdID) (domain.Ad, error)
 	// SearchAds returns all ads matching the filters.
 	SearchAds(ctx context.Context, req SearchAdsRequest) ([]domain.Ad, error)
+	// DeleteAd removes an ad, or returns ErrNotFound when no ad matches the identifier.
+	DeleteAd(ctx context.Context, id domain.AdID) error
 }
 
 // DAO stores and retrieves ads.
