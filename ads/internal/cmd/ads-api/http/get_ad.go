@@ -11,9 +11,11 @@ import (
 )
 
 type getAdResponse struct {
-	ID         int64     `json:"id"`
-	Title      string    `json:"title"`
+	ID    int64  `json:"id"`
+	Title string `json:"title"`
+	// PriceCents is deprecated in favour of Price, and kept for clients that have not migrated yet.
 	PriceCents int64     `json:"price_cents"`
+	Price      float64   `json:"price"`
 	PhotoURL   string    `json:"photo_url"`
 	UserID     string    `json:"user_id"`
 	Username   string    `json:"username,omitempty"`
@@ -27,6 +29,7 @@ func adToGetAdResponse(d usecase.AdDetails) getAdResponse {
 		ID:         int64(a.ID),
 		Title:      a.Title,
 		PriceCents: a.Price,
+		Price:      centsToPrice(a.Price),
 		PhotoURL:   a.PhotoURL,
 		UserID:     a.UserID.String(),
 		Username:   d.Username,

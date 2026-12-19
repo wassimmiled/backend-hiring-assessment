@@ -81,6 +81,34 @@ func TestHandlerCreateAd(t *testing.T) {
 		assert.Equal(t, "https://example.com/bike.jpg", received.PhotoURL)
 	})
 
+	t.Run("converts the decimal price to cents", func(t *testing.T) {
+		var received usecase.CreateAdRequest
+		srv := newCreateAdServer(func(_ context.Context, req usecase.CreateAdRequest) (domain.AdID, error) {
+			received = req
+			return domain.AdID(1), nil
+		})
+		defer srv.Close()
+
+		resp := postJSON(t, srv.URL+"/ads", map[string]any{"title": "bike", "price": 19.99, "photo_url": "https://example.com/bike.jpg"}, "user-1")
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusCreated, resp.StatusCode)
+		assert.Equal(t, int64(1999), received.PriceCents)
+	})
+
+	t.Run("returns 400 when price and price_cents disagree", func(t *testing.T) {
+		srv := newCreateAdServer(func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
+			t.Fatal("usecase should not be called")
+			return 0, nil
+		})
+		defer srv.Close()
+
+		resp := postJSON(t, srv.URL+"/ads", map[string]any{"title": "bike", "price": 19.99, "price_cents": 500, "photo_url": "https://example.com/bike.jpg"}, "user-1")
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+	})
+
 	t.Run("returns 401 when Authorization header is missing", func(t *testing.T) {
 		srv := newCreateAdServer(func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
 			t.Fatal("usecase should not be called")

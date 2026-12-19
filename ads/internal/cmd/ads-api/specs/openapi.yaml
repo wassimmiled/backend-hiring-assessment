@@ -45,6 +45,22 @@ paths:
             format: int64
             minimum: 0
           example: 5000
+        - name: min_price
+          in: query
+          description: Same as min_price_cents, in euros. Cannot be combined with min_price_cents.
+          schema:
+            type: number
+            format: double
+            minimum: 0
+          example: 50.0
+        - name: max_price
+          in: query
+          description: Same as max_price_cents, in euros. Cannot be combined with max_price_cents.
+          schema:
+            type: number
+            format: double
+            minimum: 0
+          example: 500.0
         - name: max_price_cents
           in: query
           description: Inclusive upper bound on the price (in cents). 0 means no upper bound.
@@ -155,7 +171,7 @@ components:
   schemas:
     Ad:
       type: object
-      required: [id, title, price_cents, photo_url, user_id, created_at]
+      required: [id, title, price, price_cents, photo_url, user_id, created_at]
       properties:
         id:
           type: integer
@@ -164,10 +180,16 @@ components:
         title:
           type: string
           example: mountain bike
+        price:
+          type: number
+          format: double
+          description: Price in euros.
+          example: 150.0
         price_cents:
           type: integer
           format: int64
-          description: Price in euro cents.
+          deprecated: true
+          description: Price in euro cents. Deprecated, use `price`.
           example: 15000
         photo_url:
           type: string
@@ -195,15 +217,23 @@ components:
 
     CreateAdBody:
       type: object
-      required: [title, price_cents, photo_url]
+      required: [title, photo_url]
+      description: Exactly one of `price` or `price_cents` is expected. When both are sent they must agree, otherwise the request is rejected with 400.
       properties:
         title:
           type: string
           example: mountain bike
+        price:
+          type: number
+          format: double
+          minimum: 0
+          description: Price in euros, rounded to the nearest cent.
+          example: 150.0
         price_cents:
           type: integer
           format: int64
-          description: Price in euro cents.
+          deprecated: true
+          description: Price in euro cents. Deprecated, use `price`.
           example: 15000
         photo_url:
           type: string

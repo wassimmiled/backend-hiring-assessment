@@ -29,9 +29,15 @@ func handlerImportAds(createAd usecase.CreateAdFunc) http.HandlerFunc {
 		ids := make([]int64, 0, len(body.Ads))
 
 		for _, item := range body.Ads {
+			priceCents, err := resolveCents(item.PriceCents, item.Price)
+			if err != nil {
+				rw.WriteHeader(http.StatusBadRequest)
+				return
+			}
+
 			adID, err := createAd(r.Context(), usecase.CreateAdRequest{
 				Title:      item.Title,
-				PriceCents: item.PriceCents,
+				PriceCents: priceCents,
 				PhotoURL:   item.PhotoURL,
 				OwnerID:    ownerID,
 			})

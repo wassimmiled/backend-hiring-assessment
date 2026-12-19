@@ -2,8 +2,11 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"math"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
@@ -29,4 +32,60 @@ func decodeBody(r *http.Request, target any) error {
 	}
 
 	return nil
+}
+
+// errInvalidPrice is returned when a price cannot be turned into a non-negative amount of cents.
+var errInvalidPrice = errors.New("invalid price")
+
+// centsToPrice converts an amount in cents to the decimal price exposed by the API.
+func centsToPrice(cents int64) float64 {
+	return float64(cents) / 100
+}
+
+// priceToCents converts a decimal price to cents, rounding to the nearest cent so that 19.99 never becomes 1998.
+func priceToCents(price float64) (int64, error) {
+	if math.IsNaN(price) || math.IsInf(price, 0) || price < 0 || price > math.MaxInt64/100 {
+		return 0, errInvalidPrice
+	}
+
+	return int64(math.Round(price * 100)), nil
+}
+
+// resolveCents returns the price in cents from the legacy price_cents field and the new price field. Both may be sent as long as they agree.
+func resolveCents(priceCents int64, price *float64) (int64, error) {
+	if price == nil {
+		return priceCents, nil
+	}
+
+	cents, err := priceToCents(*price)
+	if err != nil {
+		return 0, err
+	}
+
+	if priceCents != 0 && priceCents != cents {
+		return 0, fmt.Errorf("price and price_cents disagree: %w", errInvalidPrice)
+	}
+
+	return cents, nil
+}
+
+// queryCents reads a price bound given either in cents (centsKey) or as a decimal price (priceKey). It returns 0 when neither is set.
+func queryCents(q url.Values, centsKey, priceKey string) (int64, error) {
+	rawCents, rawPrice := q.Get(centsKey), q.Get(priceKey)
+
+	switch {
+	case rawCents != "" && rawPrice != "":
+		return 0, fmt.Errorf("%s and %s are mutually exclusive: %w", centsKey, priceKey, errInvalidPrice)
+	case rawCents != "":
+		return strconv.ParseInt(rawCents, 10, 64)
+	case rawPrice != "":
+		price, err := strconv.ParseFloat(rawPrice, 64)
+		if err != nil {
+			return 0, err
+		}
+
+		return priceToCents(price)
+	}
+
+	return 0, nil
 }

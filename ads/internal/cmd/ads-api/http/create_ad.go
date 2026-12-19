@@ -4,14 +4,18 @@ import (
 	"encoding/json"
 	"net/http"
 
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
 )
 
 type createAdBody struct {
-	Title      string `json:"title"`
-	PriceCents int64  `json:"price_cents"`
-	PhotoURL   string `json:"photo_url"`
+	Title string `json:"title"`
+	// PriceCents is deprecated in favour of Price, and kept for clients that have not migrated yet.
+	PriceCents int64 `json:"price_cents"`
+	// Price is the decimal price in euros, for example 19.99.
+	Price    *float64 `json:"price,omitempty"`
+	PhotoURL string   `json:"photo_url"`
 }
 
 type createAdResponse struct {
@@ -27,11 +31,17 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			return
 		}
 
+		priceCents, err := resolveCents(body.PriceCents, body.Price)
+		if err != nil {
+			rw.WriteHeader(http.StatusBadRequest)
+			return
+		}
+
 		adID, err := createAd(r.Context(), usecase.CreateAdRequest{
 			Title:      body.Title,
-			PriceCents: body.PriceCents,
+			PriceCents: priceCents,
 			PhotoURL:   body.PhotoURL,
-			OwnerID:    middleware.UserIDFromHeader(r),
+			OwnerID:    domain.UserID(middleware.UserIDFromRequest(r)),
 		})
 		if err != nil {
 			rw.WriteHeader(http.StatusInternalServerError)
