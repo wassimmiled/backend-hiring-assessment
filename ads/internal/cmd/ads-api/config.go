@@ -15,6 +15,8 @@ type Config struct {
 	IdentityURL string
 	// IdentityTimeout bounds every call to the identity service.
 	IdentityTimeout time.Duration
+	// UserCacheTTL is how long a user fetched from the identity service is kept in memory.
+	UserCacheTTL time.Duration
 }
 
 // Load reads the configuration from the environment.
@@ -24,6 +26,7 @@ func Load() Config {
 		DatabaseURL:     text("DATABASE_URL", "postgres://ads:ads@localhost:5432/ads?sslmode=disable"),
 		IdentityURL:     text("IDENTITY_URL", "http://localhost:8081"),
 		IdentityTimeout: duration("IDENTITY_TIMEOUT", 2*time.Second),
+		UserCacheTTL:    duration("USER_CACHE_TTL", 5*time.Minute),
 	}
 }
 
