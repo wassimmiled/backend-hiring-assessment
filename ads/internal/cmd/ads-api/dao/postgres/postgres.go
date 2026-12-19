@@ -3,6 +3,7 @@ package postgres
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -194,6 +195,51 @@ func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID) error {
 
 	if affected == 0 {
 		return fmt.Errorf("unable to delete ad: %w", adsdao.ErrNotFound)
+	}
+
+	return nil
+}
+
+// GetImportBatch returns a recorded bulk import, or dao.ErrNotFound.
+func (d *DAO) GetImportBatch(ctx context.Context, owner domain.UserID, key string) (adsdao.ImportBatch, error) {
+	const query = `SELECT request_hash, ad_ids FROM import_batches WHERE user_id = $1::uuid AND idempotency_key = $2`
+
+	var (
+		batch adsdao.ImportBatch
+		raw   []byte
+	)
+
+	if err := d.runner().QueryRowContext(ctx, query, string(owner), key).Scan(&batch.RequestHash, &raw); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return adsdao.ImportBatch{}, adsdao.ErrNotFound
+		}
+
+		return adsdao.ImportBatch{}, fmt.Errorf("unable to get import batch: %w", err)
+	}
+
+	if err := json.Unmarshal(raw, &batch.AdIDs); err != nil {
+		return adsdao.ImportBatch{}, fmt.Errorf("unable to decode import batch: %w", err)
+	}
+
+	return batch, nil
+}
+
+// SaveImportBatch records a bulk import, or returns dao.ErrImportExists when the key was already used.
+func (d *DAO) SaveImportBatch(ctx context.Context, owner domain.UserID, key string, batch adsdao.ImportBatch) error {
+	const query = `INSERT INTO import_batches (user_id, idempotency_key, request_hash, ad_ids) VALUES ($1::uuid, $2, $3, $4)`
+
+	raw, err := json.Marshal(batch.AdIDs)
+	if err != nil {
+		return fmt.Errorf("unable to encode import batch: %w", err)
+	}
+
+	if _, err := d.runner().ExecContext(ctx, query, string(owner), key, batch.RequestHash, raw); err != nil {
+		var pgErr *pgconn.PgError
+		if errors.As(err, &pgErr) && pgErr.Code == "23505" {
+			return fmt.Errorf("unable to save import batch: %w", adsdao.ErrImportExists)
+		}
+
+		return fmt.Errorf("unable to save import batch: %w", err)
 	}
 
 	return nil

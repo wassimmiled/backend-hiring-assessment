@@ -2,11 +2,24 @@ package http
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 
+	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
+)
+
+const (
+	// idempotencyKeyHeader lets a client safely retry an import: the same key never creates the ads twice.
+	idempotencyKeyHeader = "Idempotency-Key"
+	// maxImportAds bounds the size of a single import.
+	maxImportAds = 1000
+	// maxIdempotencyKeyLength bounds the size of the key stored with each import.
+	maxIdempotencyKeyLength = 255
+	// maxImportBodyBytes bounds the size of an import request.
+	maxImportBodyBytes = 4 << 20
 )
 
 type importAdsBody struct {
@@ -17,17 +30,24 @@ type importAdsResponse struct {
 	IDs []int64 `json:"ids"`
 }
 
-func handlerImportAds(createAd usecase.CreateAdFunc) http.HandlerFunc {
+// handlerImportAds serves POST /ads/import. The import is all or nothing.
+func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
+		r.Body = http.MaxBytesReader(rw, r.Body, maxImportBodyBytes)
+
 		var body importAdsBody
 		if err := decodeBody(r, &body); err != nil {
 			rw.WriteHeader(http.StatusBadRequest)
 			return
 		}
 
-		ownerID := domain.UserID(middleware.UserIDFromRequest(r))
-		ids := make([]int64, 0, len(body.Ads))
+		key := r.Header.Get(idempotencyKeyHeader)
+		if len(body.Ads) > maxImportAds || len(key) > maxIdempotencyKeyLength {
+			rw.WriteHeader(http.StatusBadRequest)
+			return
+		}
 
+		items := make([]usecase.ImportAd, 0, len(body.Ads))
 		for _, item := range body.Ads {
 			priceCents, err := resolveCents(item.PriceCents, item.Price)
 			if err != nil {
@@ -35,18 +55,31 @@ func handlerImportAds(createAd usecase.CreateAdFunc) http.HandlerFunc {
 				return
 			}
 
-			adID, err := createAd(r.Context(), usecase.CreateAdRequest{
-				Title:      item.Title,
-				PriceCents: priceCents,
-				PhotoURL:   item.PhotoURL,
-				OwnerID:    ownerID,
+			items = append(items, usecase.ImportAd{Title: item.Title, PriceCents: priceCents, PhotoURL: item.PhotoURL})
+		}
+
+		ids := []int64{}
+
+		if len(items) > 0 {
+			adIDs, err := importAds(r.Context(), usecase.ImportAdsRequest{
+				OwnerID:        domain.UserID(middleware.UserIDFromRequest(r)),
+				IdempotencyKey: key,
+				Ads:            items,
 			})
 			if err != nil {
-				rw.WriteHeader(http.StatusInternalServerError)
+				switch {
+				case errors.Is(err, usecase.ErrIdempotencyKeyReused), errors.Is(err, adsdao.ErrUnknownOwner):
+					rw.WriteHeader(http.StatusUnprocessableEntity)
+				default:
+					rw.WriteHeader(http.StatusInternalServerError)
+				}
+
 				return
 			}
 
-			ids = append(ids, int64(adID))
+			for _, id := range adIDs {
+				ids = append(ids, int64(id))
+			}
 		}
 
 		rw.Header().Set("Content-Type", "application/json")

@@ -105,6 +105,61 @@ paths:
         "500":
           description: Unexpected server error.
 
+  /ads/import:
+    post:
+      summary: Import ads in bulk
+      description: |
+        Creates all the ads of the request or none of them. At most 1000 ads per request.
+
+        Send an `Idempotency-Key` header to retry safely: replaying a request with the same key and the same content returns the identifiers of the first import instead of creating the ads again. Reusing a key with a different content is rejected with 422.
+      operationId: importAds
+      tags: [ads]
+      security:
+        - userID: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 255
+          example: import-2024-06-01-001
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [ads]
+              properties:
+                ads:
+                  type: array
+                  maxItems: 1000
+                  items:
+                    $ref: "#/components/schemas/CreateAdBody"
+      responses:
+        "201":
+          description: Ads created (or replayed). Identifiers are in the same order as the request.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [ids]
+                properties:
+                  ids:
+                    type: array
+                    items:
+                      type: integer
+                      format: int64
+        "400":
+          description: Malformed body, invalid price, or more than 1000 ads.
+        "401":
+          description: Missing Authorization header.
+        "422":
+          description: Unknown owner, or Idempotency-Key already used with a different content.
+        "500":
+          description: Unexpected server error. Nothing was created, the request can be retried.
+
   /ads/{adID}:
     get:
       summary: Get an ad by ID

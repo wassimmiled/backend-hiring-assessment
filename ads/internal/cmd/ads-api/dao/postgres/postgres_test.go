@@ -306,3 +306,46 @@ func TestDeleteAd(t *testing.T) {
 		assert.ErrorIs(t, dao.DeleteAd(ctx, 1), dbErr)
 	})
 }
+
+func TestImportBatch(t *testing.T) {
+	ctx := context.Background()
+	batch := adsdao.ImportBatch{RequestHash: "h", AdIDs: []domain.AdID{1, 2}}
+
+	t.Run("saves a batch", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("INSERT INTO import_batches").
+			WithArgs("user-1", "k1", "h", []byte("[1,2]")).
+			WillReturnResult(sqlmock.NewResult(0, 1))
+
+		require.NoError(t, dao.SaveImportBatch(ctx, "user-1", "k1", batch))
+	})
+
+	t.Run("maps a duplicate key to ErrImportExists", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectExec("INSERT INTO import_batches").WillReturnError(&pgconn.PgError{Code: "23505"})
+
+		assert.ErrorIs(t, dao.SaveImportBatch(ctx, "user-1", "k1", batch), adsdao.ErrImportExists)
+	})
+
+	t.Run("reads a batch", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectQuery("SELECT request_hash, ad_ids FROM import_batches").
+			WithArgs("user-1", "k1").
+			WillReturnRows(sqlmock.NewRows([]string{"request_hash", "ad_ids"}).AddRow("h", []byte("[1,2]")))
+
+		got, err := dao.GetImportBatch(ctx, "user-1", "k1")
+
+		require.NoError(t, err)
+		assert.Equal(t, batch, got)
+	})
+
+	t.Run("returns ErrNotFound when the key is unknown", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectQuery("SELECT request_hash, ad_ids FROM import_batches").
+			WillReturnRows(sqlmock.NewRows([]string{"request_hash", "ad_ids"}))
+
+		_, err := dao.GetImportBatch(ctx, "user-1", "k1")
+
+		assert.ErrorIs(t, err, adsdao.ErrNotFound)
+	})
+}

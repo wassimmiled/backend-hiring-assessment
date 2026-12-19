@@ -14,6 +14,10 @@ type Store interface {
 	GetAdByID(ctx context.Context, id domain.AdID) (domain.Ad, error)
 	// SearchAds returns all ads matching the filters.
 	SearchAds(ctx context.Context, req SearchAdsRequest) ([]domain.Ad, error)
+	// GetImportBatch returns the result of a previous bulk import made by owner with the given idempotency key, or ErrNotFound.
+	GetImportBatch(ctx context.Context, owner domain.UserID, key string) (ImportBatch, error)
+	// SaveImportBatch records the result of a bulk import. It returns ErrImportExists when the key was already used by owner, including by a concurrent transaction.
+	SaveImportBatch(ctx context.Context, owner domain.UserID, key string, batch ImportBatch) error
 	// DeleteAd removes an ad, or returns ErrNotFound when no ad matches the identifier.
 	DeleteAd(ctx context.Context, id domain.AdID) error
 }
@@ -42,6 +46,14 @@ type SearchAdsRequest struct {
 	Title         string
 }
 
+// ImportBatch is the recorded result of a bulk import.
+type ImportBatch struct {
+	// RequestHash fingerprints the imported payload, to detect a key reused with different content.
+	RequestHash string
+	// AdIDs are the identifiers of the created ads, in payload order.
+	AdIDs []domain.AdID
+}
+
 // CreateAdRequest carries the data needed to create an ad.
 type CreateAdRequest struct {
 	Title      string
@@ -53,6 +65,8 @@ type CreateAdRequest struct {
 const (
 	// ErrNotFound is returned when no ad matches the requested identifier.
 	ErrNotFound sentinelError = "ad not found"
+	// ErrImportExists is returned when an idempotency key was already used for a bulk import.
+	ErrImportExists sentinelError = "import already exists"
 	// ErrUnknownOwner is returned when an ad references a user that does not exist.
 	ErrUnknownOwner sentinelError = "unknown owner"
 )
