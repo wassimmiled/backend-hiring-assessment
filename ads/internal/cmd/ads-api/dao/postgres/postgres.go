@@ -116,13 +116,24 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 		WHERE ($1 = '' OR user_id::text = $1)
 		  AND ($2 = 0 OR price_cents >= $2)
 		  AND ($3 = 0 OR price_cents <= $3)
-		  AND ($4 = '' OR title ILIKE '%' || $4 || '%')`
+		  AND ($4 = '' OR title ILIKE '%' || $4 || '%')
+		  AND ($6::timestamptz IS NULL OR (created_at, id) < ($6::timestamptz, $7::bigint))
+		ORDER BY created_at DESC, id DESC
+		LIMIT NULLIF($5::int, 0)`
+
+	var afterCreatedAt, afterID any
+	if req.After != nil {
+		afterCreatedAt, afterID = req.After.CreatedAt, int64(req.After.ID)
+	}
 
 	rows, err := d.runner().QueryContext(ctx, query,
 		req.OwnerID,
 		req.MinPriceCents,
 		req.MaxPriceCents,
 		req.Title,
+		int64(req.Limit),
+		afterCreatedAt,
+		afterID,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("unable to search ads: %w", err)

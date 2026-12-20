@@ -29,8 +29,8 @@ func TestHandlerListAds(t *testing.T) {
 			{ID: 1, Title: "bike", Price: 5000, PhotoURL: "https://example.com/bike.jpg", UserID: "user-1", CreatedAt: createdAt},
 			{ID: 2, Title: "scooter", Price: 12000, PhotoURL: "https://example.com/scooter.jpg", UserID: "user-2", CreatedAt: createdAt},
 		}
-		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) ([]domain.Ad, error) {
-			return ads, nil
+		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
+			return usecase.ListAdsResult{Ads: ads}, nil
 		})
 		defer srv.Close()
 
@@ -51,8 +51,8 @@ func TestHandlerListAds(t *testing.T) {
 	})
 
 	t.Run("returns 200 with empty ads array when no results", func(t *testing.T) {
-		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) ([]domain.Ad, error) {
-			return nil, nil
+		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
+			return usecase.ListAdsResult{}, nil
 		})
 		defer srv.Close()
 
@@ -69,9 +69,9 @@ func TestHandlerListAds(t *testing.T) {
 
 	t.Run("forwards query params to the usecase", func(t *testing.T) {
 		var received usecase.ListAdsRequest
-		srv := newListAdsServer(func(_ context.Context, req usecase.ListAdsRequest) ([]domain.Ad, error) {
+		srv := newListAdsServer(func(_ context.Context, req usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
 			received = req
-			return nil, nil
+			return usecase.ListAdsResult{}, nil
 		})
 		defer srv.Close()
 
@@ -87,9 +87,9 @@ func TestHandlerListAds(t *testing.T) {
 	})
 
 	t.Run("returns 400 when min_price_cents is not a number", func(t *testing.T) {
-		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) ([]domain.Ad, error) {
+		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
 			t.Fatal("usecase should not be called")
-			return nil, nil
+			return usecase.ListAdsResult{}, nil
 		})
 		defer srv.Close()
 
@@ -101,9 +101,9 @@ func TestHandlerListAds(t *testing.T) {
 	})
 
 	t.Run("returns 400 when max_price_cents is not a number", func(t *testing.T) {
-		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) ([]domain.Ad, error) {
+		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
 			t.Fatal("usecase should not be called")
-			return nil, nil
+			return usecase.ListAdsResult{}, nil
 		})
 		defer srv.Close()
 
@@ -115,8 +115,8 @@ func TestHandlerListAds(t *testing.T) {
 	})
 
 	t.Run("returns 500 when the usecase errors", func(t *testing.T) {
-		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) ([]domain.Ad, error) {
-			return nil, errors.New("db down")
+		srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
+			return usecase.ListAdsResult{}, errors.New("db down")
 		})
 		defer srv.Close()
 
@@ -126,4 +126,54 @@ func TestHandlerListAds(t *testing.T) {
 
 		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)
 	})
+
+	t.Run("returns next_cursor and accepts it back with limit", func(t *testing.T) {
+		var received []usecase.ListAdsRequest
+		next := domain.AdCursor{CreatedAt: createdAt, ID: 42}
+		srv := newListAdsServer(func(_ context.Context, req usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
+			received = append(received, req)
+			if req.After == nil {
+				return usecase.ListAdsResult{Ads: []domain.Ad{{ID: 43, CreatedAt: createdAt}}, Next: &next}, nil
+			}
+
+			return usecase.ListAdsResult{}, nil
+		})
+		defer srv.Close()
+
+		resp, err := http.Get(srv.URL + "/ads?limit=1")
+		require.NoError(t, err)
+		defer resp.Body.Close()
+
+		var first listAdsResponse
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&first))
+		require.NotEmpty(t, first.NextCursor)
+
+		resp2, err := http.Get(srv.URL + "/ads?limit=1&cursor=" + first.NextCursor)
+		require.NoError(t, err)
+		defer resp2.Body.Close()
+
+		require.Len(t, received, 2)
+		assert.Equal(t, 1, received[0].Limit)
+		assert.Equal(t, &next, received[1].After)
+
+		var last listAdsResponse
+		require.NoError(t, json.NewDecoder(resp2.Body).Decode(&last))
+		assert.Empty(t, last.NextCursor)
+	})
+
+	for _, query := range []string{"limit=0", "limit=-1", "limit=abc", "cursor=not-a-cursor"} {
+		t.Run("returns 400 on invalid "+query, func(t *testing.T) {
+			srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
+				t.Fatal("usecase should not be called")
+				return usecase.ListAdsResult{}, nil
+			})
+			defer srv.Close()
+
+			resp, err := http.Get(srv.URL + "/ads?" + query)
+			require.NoError(t, err)
+			defer resp.Body.Close()
+
+			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+		})
+	}
 }

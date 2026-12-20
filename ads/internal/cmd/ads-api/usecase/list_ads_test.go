@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,38 +16,78 @@ import (
 
 func TestListAds(t *testing.T) {
 	ctx := context.Background()
+	now := time.Date(2024, 3, 1, 12, 0, 0, 0, time.UTC)
 
-	t.Run("nominal", func(t *testing.T) {
-		t.Run("returns all matching ads", func(t *testing.T) {
-			m := mock.New(t)
-			want := []domain.Ad{
-				{ID: 1, Title: "bike", Price: 5000, UserID: "user-1"},
-				{ID: 2, Title: "scooter", Price: 12000, UserID: "user-2"},
-			}
-			req := adsdao.SearchAdsRequest{Title: "bike"}
-			m.On("SearchAds", ctx, req).Return(want, nil)
+	adsN := func(n int) []domain.Ad {
+		out := make([]domain.Ad, n)
+		for i := range out {
+			out[i] = domain.Ad{ID: domain.AdID(100 - i), CreatedAt: now.Add(-time.Duration(i) * time.Minute)}
+		}
 
-			got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Title: "bike"})
+		return out
+	}
 
-			require.NoError(t, err)
-			assert.Equal(t, want, got)
-		})
+	t.Run("returns the matching ads and no cursor on the last page", func(t *testing.T) {
+		m := mock.New(t)
+		want := []domain.Ad{
+			{ID: 1, Title: "bike", Price: 5000, UserID: "user-1"},
+			{ID: 2, Title: "scooter", Price: 12000, UserID: "user-2"},
+		}
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Title: "bike", Limit: usecase.DefaultListLimit + 1}).Return(want, nil)
 
-		t.Run("returns empty slice when no ads match", func(t *testing.T) {
-			m := mock.New(t)
-			m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Title: "ufo"}).Return(nil, nil)
+		got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Title: "bike"})
 
-			got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Title: "ufo"})
+		require.NoError(t, err)
+		assert.Equal(t, want, got.Ads)
+		assert.Nil(t, got.Next)
+	})
 
-			require.NoError(t, err)
-			assert.Nil(t, got)
-		})
+	t.Run("returns no ads when none match", func(t *testing.T) {
+		m := mock.New(t)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Title: "ufo", Limit: usecase.DefaultListLimit + 1}).Return(nil, nil)
+
+		got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Title: "ufo"})
+
+		require.NoError(t, err)
+		assert.Empty(t, got.Ads)
+		assert.Nil(t, got.Next)
+	})
+
+	t.Run("returns a cursor on the last returned ad when more ads exist", func(t *testing.T) {
+		m := mock.New(t)
+		all := adsN(4)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: 4}).Return(all, nil)
+
+		got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Limit: 3})
+
+		require.NoError(t, err)
+		assert.Equal(t, all[:3], got.Ads)
+		assert.Equal(t, &domain.AdCursor{CreatedAt: all[2].CreatedAt, ID: all[2].ID}, got.Next)
+	})
+
+	t.Run("forwards the cursor", func(t *testing.T) {
+		m := mock.New(t)
+		after := &domain.AdCursor{CreatedAt: now, ID: 9}
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.DefaultListLimit + 1, After: after}).Return(nil, nil)
+
+		_, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{After: after})
+
+		require.NoError(t, err)
+	})
+
+	t.Run("caps the page size", func(t *testing.T) {
+		m := mock.New(t)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.MaxListLimit + 1}).Return(nil, nil)
+
+		_, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Limit: 10_000})
+
+		require.NoError(t, err)
 	})
 
 	t.Run("wraps DAO errors", func(t *testing.T) {
 		m := mock.New(t)
 		dbErr := errors.New("connection reset")
-		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{}).Return(nil, dbErr)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.DefaultListLimit + 1}).Return(nil, dbErr)
 
 		_, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{})
 

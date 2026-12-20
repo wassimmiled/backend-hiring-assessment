@@ -13,7 +13,7 @@ type Store interface {
 	CreateAd(ctx context.Context, req CreateAdRequest) (domain.AdID, error)
 	// GetAdByID returns a single ad, or ErrNotFound.
 	GetAdByID(ctx context.Context, id domain.AdID) (domain.Ad, error)
-	// SearchAds returns all ads matching the filters.
+	// SearchAds returns the ads matching the filters, newest first (ties broken by highest id).
 	SearchAds(ctx context.Context, req SearchAdsRequest) ([]domain.Ad, error)
 	// LockPublications serializes, until the end of the surrounding transaction, the callers publishing ads for owner. It must be called on a Tx.
 	LockPublications(ctx context.Context, owner domain.UserID) error
@@ -51,6 +51,10 @@ type SearchAdsRequest struct {
 	MinPriceCents int64
 	MaxPriceCents int64
 	Title         string
+	// Limit caps the number of ads returned. 0 means no limit.
+	Limit int
+	// After, when set, returns only the ads listed after this position.
+	After *domain.AdCursor
 }
 
 // ImportBatch is the recorded result of a bulk import.

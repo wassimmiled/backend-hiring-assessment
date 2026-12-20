@@ -1,6 +1,7 @@
 package http
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -8,6 +9,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"time"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 )
@@ -88,4 +90,32 @@ func queryCents(q url.Values, centsKey, priceKey string) (int64, error) {
 	}
 
 	return 0, nil
+}
+
+// cursorPayload is the content of the opaque pagination cursor.
+type cursorPayload struct {
+	CreatedAt time.Time `json:"t"`
+	ID        int64     `json:"id"`
+}
+
+// encodeCursor turns a listing position into the opaque string handed to clients.
+func encodeCursor(c domain.AdCursor) string {
+	raw, _ := json.Marshal(cursorPayload{CreatedAt: c.CreatedAt.UTC(), ID: int64(c.ID)})
+
+	return base64.RawURLEncoding.EncodeToString(raw)
+}
+
+// decodeCursor is the inverse of encodeCursor.
+func decodeCursor(s string) (domain.AdCursor, error) {
+	raw, err := base64.RawURLEncoding.DecodeString(s)
+	if err != nil {
+		return domain.AdCursor{}, fmt.Errorf("invalid cursor: %w", err)
+	}
+
+	var p cursorPayload
+	if err := json.Unmarshal(raw, &p); err != nil || p.CreatedAt.IsZero() || p.ID <= 0 {
+		return domain.AdCursor{}, errors.New("invalid cursor")
+	}
+
+	return domain.AdCursor{CreatedAt: p.CreatedAt, ID: domain.AdID(p.ID)}, nil
 }

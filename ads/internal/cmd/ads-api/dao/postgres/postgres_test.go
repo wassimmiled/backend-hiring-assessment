@@ -34,7 +34,7 @@ func TestSearchAds(t *testing.T) {
 			AddRow(int64(1), "bike", int64(5000), "https://example.com/bike.jpg", "user-1", createdAt).
 			AddRow(int64(2), "scooter", int64(12000), "https://example.com/scooter.jpg", "user-2", createdAt)
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "").
+			WithArgs("", int64(0), int64(0), "", int64(0), nil, nil).
 			WillReturnRows(rows)
 
 		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{})
@@ -51,7 +51,7 @@ func TestSearchAds(t *testing.T) {
 	t.Run("returns nil when no ads match", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "bike").
+			WithArgs("", int64(0), int64(0), "bike", int64(0), nil, nil).
 			WillReturnRows(sqlmock.NewRows(adCols))
 
 		got, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Title: "bike"})
@@ -65,13 +65,31 @@ func TestSearchAds(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		boom := errors.New("db down")
 		mock.ExpectQuery("SELECT").
-			WithArgs("", int64(0), int64(0), "").
+			WithArgs("", int64(0), int64(0), "", int64(0), nil, nil).
 			WillReturnError(boom)
 
 		_, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{})
 
 		require.Error(t, err)
 		assert.ErrorIs(t, err, boom)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+}
+
+func TestSearchAdsPagination(t *testing.T) {
+	ctx := context.Background()
+	createdAt := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+
+	t.Run("passes the limit and the cursor to the query", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		after := domain.AdCursor{CreatedAt: createdAt, ID: 7}
+		mock.ExpectQuery("ORDER BY created_at DESC, id DESC").
+			WithArgs("", int64(0), int64(0), "", int64(21), createdAt, int64(7)).
+			WillReturnRows(sqlmock.NewRows(adCols))
+
+		_, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Limit: 21, After: &after})
+
+		require.NoError(t, err)
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 }

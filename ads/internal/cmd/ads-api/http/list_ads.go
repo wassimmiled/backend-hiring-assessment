@@ -3,6 +3,7 @@ package http
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"time"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
@@ -22,6 +23,8 @@ type listAdsItem struct {
 
 type listAdsResponse struct {
 	Ads []listAdsItem `json:"ads"`
+	// NextCursor is the value of the cursor parameter that returns the following page. It is absent on the last page.
+	NextCursor string `json:"next_cursor,omitempty"`
 }
 
 func adToListAdsItem(a domain.Ad) listAdsItem {
@@ -49,6 +52,26 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 			req.OwnerID = ownerID
 		}
 
+		if raw := q.Get("limit"); raw != "" {
+			limit, err := strconv.Atoi(raw)
+			if err != nil || limit < 1 {
+				rw.WriteHeader(http.StatusBadRequest)
+				return
+			}
+
+			req.Limit = limit
+		}
+
+		if raw := q.Get("cursor"); raw != "" {
+			after, err := decodeCursor(raw)
+			if err != nil {
+				rw.WriteHeader(http.StatusBadRequest)
+				return
+			}
+
+			req.After = &after
+		}
+
 		minPrice, err := queryCents(q, "min_price_cents", "min_price")
 		if err != nil {
 			rw.WriteHeader(http.StatusBadRequest)
@@ -64,18 +87,23 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 		req.MinPriceCents = minPrice
 		req.MaxPriceCents = maxPrice
 
-		ads, err := listAds(r.Context(), req)
+		page, err := listAds(r.Context(), req)
 		if err != nil {
 			rw.WriteHeader(http.StatusInternalServerError)
 			return
 		}
 
-		items := make([]listAdsItem, 0, len(ads))
-		for _, a := range ads {
+		items := make([]listAdsItem, 0, len(page.Ads))
+		for _, a := range page.Ads {
 			items = append(items, adToListAdsItem(a))
 		}
 
+		resp := listAdsResponse{Ads: items}
+		if page.Next != nil {
+			resp.NextCursor = encodeCursor(*page.Next)
+		}
+
 		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(listAdsResponse{Ads: items})
+		_ = json.NewEncoder(rw).Encode(resp)
 	}
 }

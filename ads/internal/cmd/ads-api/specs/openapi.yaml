@@ -22,9 +22,25 @@ paths:
   /ads:
     get:
       summary: List ads
+      description: |
+        Returns one page of ads, newest first. When more ads exist, the response contains a `next_cursor`: pass it as `cursor` (with the same filters) to get the following page. The last page has no `next_cursor`.
       operationId: listAds
       tags: [ads]
       parameters:
+        - name: limit
+          in: query
+          description: Page size.
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+            default: 20
+          example: 20
+        - name: cursor
+          in: query
+          description: Opaque value of `next_cursor` from the previous page.
+          schema:
+            type: string
         - name: title
           in: query
           description: Case-insensitive substring match on the ad title.
@@ -77,7 +93,7 @@ paths:
               schema:
                 $ref: "#/components/schemas/ListAdsResponse"
         "400":
-          description: Invalid query parameter (e.g. non-numeric price).
+          description: Invalid query parameter (e.g. non-numeric price, limit below 1, malformed cursor).
 
     post:
       summary: Create an ad
@@ -275,6 +291,9 @@ components:
           type: array
           items:
             $ref: "#/components/schemas/Ad"
+        next_cursor:
+          type: string
+          description: Cursor of the following page. Absent on the last page.
 
     CreateAdBody:
       type: object
