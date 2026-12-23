@@ -26,6 +26,9 @@ func NewRouter(usecases Usecases) http.Handler {
 	mux.Handle("DELETE /ads/{adID}", middleware.RequireAuth(handlerDeleteAd(usecases.DeleteAd)))
 	mux.Handle("POST /ads/import", middleware.RequireAuth(handlerImportAds(usecases.ImportAds)))
 
+	mux.Handle("GET /openapi.yaml", handlerOpenAPI())
+	mux.Handle("GET /docs", handlerDocs())
+
 	mux.HandleFunc("GET /health", func(rw http.ResponseWriter, _ *http.Request) {
 		rw.WriteHeader(http.StatusOK)
 	})
