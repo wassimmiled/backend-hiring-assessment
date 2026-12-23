@@ -10,10 +10,10 @@ import (
 )
 
 const (
-	// publicationQuota is the number of ads a user can publish through CreateAdFunc per publicationWindow.
+	// publicationQuota is the number of ads a user can publish through CreateAdFunc per PublicationWindow.
 	publicationQuota = 5
-	// publicationWindow is the rolling period the quota applies to.
-	publicationWindow = 24 * time.Hour
+	// PublicationWindow is the rolling period the quota applies to.
+	PublicationWindow = 24 * time.Hour
 )
 
 // ErrQuotaExceeded is returned, wrapped in a QuotaExceededError, when a user published too many ads recently.
@@ -69,7 +69,7 @@ func (uc createAd) createAd(ctx context.Context, req CreateAdRequest) (domain.Ad
 
 	now := uc.now()
 
-	published, err := tx.ListPublications(ctx, req.OwnerID, now.Add(-publicationWindow))
+	published, err := tx.ListPublications(ctx, req.OwnerID, now.Add(-PublicationWindow))
 	if err != nil {
 		return 0, fmt.Errorf("unable to check quota: %w", err)
 	}
@@ -78,7 +78,7 @@ func (uc createAd) createAd(ctx context.Context, req CreateAdRequest) (domain.Ad
 		// A slot frees up when the oldest publication still counting against the quota leaves the window.
 		oldestCounting := published[len(published)-publicationQuota]
 
-		return 0, QuotaExceededError{RetryAfter: oldestCounting.Add(publicationWindow).Sub(now)}
+		return 0, QuotaExceededError{RetryAfter: oldestCounting.Add(PublicationWindow).Sub(now)}
 	}
 
 	adID, err := tx.CreateAd(ctx, adsdao.CreateAdRequest{

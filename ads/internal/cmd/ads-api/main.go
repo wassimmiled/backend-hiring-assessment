@@ -10,6 +10,7 @@ import (
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usercache"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/httpserver"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
 	usersapi "github.mpi-internal.com/leboncoin/backend-hiring-assessment/users/pkg/api"
 )
 
@@ -24,7 +25,7 @@ func run() error {
 	ctx := context.Background()
 	cfg := Load()
 
-	adDAO, err := postgres.New(ctx, cfg.DatabaseURL)
+	adDAO, err := postgres.New(ctx, cfg.DatabaseURL, postgres.WithPool(cfg.DBMaxOpenConns, cfg.DBMaxIdleConns))
 	if err != nil {
 		return err
 	}
@@ -39,7 +40,13 @@ func run() error {
 		cfg.UserCacheTTL,
 	)
 
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
+	go runPurge(ctx, adDAO, cfg.PurgeInterval, usecase.PublicationWindow, cfg.ImportKeyRetention)
+
 	router := http.NewRouter(http.Usecases{
+		Ready:     adDAO.Ping,
 		CreateAd:  usecase.NewCreateAdFunc(adDAO),
 		ImportAds: usecase.NewImportAdsFunc(adDAO),
 		DeleteAd:  usecase.NewDeleteAdFunc(adDAO),
@@ -47,5 +54,11 @@ func run() error {
 		ListAds:   usecase.NewListAdsFunc(adDAO),
 	})
 
-	return httpserver.Run(ctx, cfg.HTTPAddr, router)
+	handler := middleware.RequestLogger(
+		middleware.SecurityHeaders(
+			middleware.RateLimit(cfg.RateLimitRPS, cfg.RateLimitBurst)(router),
+		),
+	)
+
+	return httpserver.Run(ctx, cfg.HTTPAddr, handler)
 }

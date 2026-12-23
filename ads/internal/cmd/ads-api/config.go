@@ -2,6 +2,7 @@ package main
 
 import (
 	"os"
+	"strconv"
 	"time"
 )
 
@@ -11,22 +12,38 @@ type Config struct {
 	HTTPAddr string
 	// DatabaseURL is the PostgreSQL connection string.
 	DatabaseURL string
+	// DBMaxOpenConns and DBMaxIdleConns size the database connection pool.
+	DBMaxOpenConns int
+	DBMaxIdleConns int
 	// IdentityURL is the base URL of the identity service.
 	IdentityURL string
 	// IdentityTimeout bounds every call to the identity service.
 	IdentityTimeout time.Duration
 	// UserCacheTTL is how long a user fetched from the identity service is kept in memory.
 	UserCacheTTL time.Duration
+	// RateLimitRPS and RateLimitBurst limit the requests of each client IP. A zero RateLimitRPS disables the limit.
+	RateLimitRPS   float64
+	RateLimitBurst int
+	// PurgeInterval is how often expired quota logs and import records are deleted.
+	PurgeInterval time.Duration
+	// ImportKeyRetention is how long the result of an import stays replayable through its Idempotency-Key.
+	ImportKeyRetention time.Duration
 }
 
 // Load reads the configuration from the environment.
 func Load() Config {
 	return Config{
-		HTTPAddr:        text("HTTP_ADDR", ":8080"),
-		DatabaseURL:     text("DATABASE_URL", "postgres://ads:ads@localhost:5432/ads?sslmode=disable"),
-		IdentityURL:     text("IDENTITY_URL", "http://localhost:8081"),
-		IdentityTimeout: duration("IDENTITY_TIMEOUT", 2*time.Second),
-		UserCacheTTL:    duration("USER_CACHE_TTL", 5*time.Minute),
+		HTTPAddr:           text("HTTP_ADDR", ":8080"),
+		DatabaseURL:        text("DATABASE_URL", "postgres://ads:ads@localhost:5432/ads?sslmode=disable"),
+		DBMaxOpenConns:     integer("DB_MAX_OPEN_CONNS", 10),
+		DBMaxIdleConns:     integer("DB_MAX_IDLE_CONNS", 5),
+		IdentityURL:        text("IDENTITY_URL", "http://localhost:8081"),
+		IdentityTimeout:    duration("IDENTITY_TIMEOUT", 2*time.Second),
+		UserCacheTTL:       duration("USER_CACHE_TTL", 5*time.Minute),
+		RateLimitRPS:       float("RATE_LIMIT_RPS", 50),
+		RateLimitBurst:     integer("RATE_LIMIT_BURST", 100),
+		PurgeInterval:      duration("PURGE_INTERVAL", time.Hour),
+		ImportKeyRetention: duration("IMPORT_KEY_RETENTION", 7*24*time.Hour),
 	}
 }
 
@@ -40,6 +57,24 @@ func text(name, fallback string) string {
 
 func duration(name string, fallback time.Duration) time.Duration {
 	value, err := time.ParseDuration(os.Getenv(name))
+	if err != nil {
+		return fallback
+	}
+
+	return value
+}
+
+func integer(name string, fallback int) int {
+	value, err := strconv.Atoi(os.Getenv(name))
+	if err != nil {
+		return fallback
+	}
+
+	return value
+}
+
+func float(name string, fallback float64) float64 {
+	value, err := strconv.ParseFloat(os.Getenv(name), 64)
 	if err != nil {
 		return fallback
 	}

@@ -3,6 +3,7 @@ package middleware
 import (
 	"context"
 	"net/http"
+	"regexp"
 	"strings"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/model"
@@ -19,15 +20,20 @@ func UserIDFromHeader(r *http.Request) model.UserID {
 	return model.UserID(strings.TrimSpace(r.Header.Get("Authorization")))
 }
 
-// RequireAuth rejects requests that do not carry a user ID in the Authorization header and makes the authenticated user available to the handler through the request context.
+// uuidPattern is the canonical textual form of a UUID. Users are identified by UUIDs, anything else would fail deep in the database.
+var uuidPattern = regexp.MustCompile(`^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$`)
+
+// RequireAuth rejects requests that do not carry a valid user ID (a UUID) in the Authorization header and makes the authenticated user available to the handler through the request context. The ID is normalized to lower case so that one user always has a single identity.
 func RequireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
 		userID := UserIDFromHeader(r)
-		if userID == "" {
+		if !uuidPattern.MatchString(userID.String()) {
 			rw.WriteHeader(http.StatusUnauthorized)
 
 			return
 		}
+
+		userID = model.UserID(strings.ToLower(userID.String()))
 
 		next.ServeHTTP(rw, r.WithContext(context.WithValue(r.Context(), contextKeyUserID, userID)))
 	})

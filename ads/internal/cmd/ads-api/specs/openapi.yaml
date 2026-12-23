@@ -19,6 +19,18 @@ paths:
         "200":
           description: Service is up
 
+  /ready:
+    get:
+      summary: Readiness check
+      description: Succeeds only when the service can reach its database. /health only tells that the process is alive.
+      operationId: readyCheck
+      tags: [infra]
+      responses:
+        "200":
+          description: Service is ready
+        "503":
+          description: A dependency is down
+
   /ads:
     get:
       summary: List ads
@@ -115,9 +127,11 @@ paths:
               schema:
                 $ref: "#/components/schemas/CreateAdResponse"
         "400":
-          description: Malformed or unknown request body field.
+          description: Malformed or unknown request body field, or an invalid ad (see CreateAdBody).
         "401":
-          description: Missing Authorization header.
+          description: Missing Authorization header, or not a valid user ID (UUID).
+        "413":
+          description: Request body larger than 1 MiB.
         "429":
           description: The user already published 5 ads during the last 24 hours (bulk imports do not count). The Retry-After header gives the number of seconds before the next ad can be published.
           headers:
@@ -133,7 +147,7 @@ paths:
       description: |
         Creates all the ads of the request or none of them. At most 1000 ads per request.
 
-        Send an `Idempotency-Key` header to retry safely: replaying a request with the same key and the same content returns the identifiers of the first import instead of creating the ads again. Reusing a key with a different content is rejected with 422.
+        Send an `Idempotency-Key` header to retry safely: replaying a request with the same key and the same content returns the identifiers of the first import instead of creating the ads again. Reusing a key with a different content is rejected with 422. A key is remembered for 7 days.
       operationId: importAds
       tags: [ads]
       security:
@@ -174,7 +188,9 @@ paths:
                       type: integer
                       format: int64
         "400":
-          description: Malformed body, invalid price, or more than 1000 ads.
+          description: Malformed body, an invalid ad (same rules as POST /ads), or more than 1000 ads.
+        "413":
+          description: Request body larger than 4 MiB.
         "401":
           description: Missing Authorization header.
         "422":
@@ -230,10 +246,8 @@ paths:
           description: adID is not a valid integer.
         "401":
           description: Missing Authorization header.
-        "403":
-          description: The caller does not own the ad.
         "404":
-          description: No ad exists with this ID.
+          description: No ad with this ID exists for the caller. An ad owned by someone else is reported the same way, so that ads cannot be probed.
         "500":
           description: Unexpected server error.
 
@@ -302,11 +316,14 @@ components:
       properties:
         title:
           type: string
+          minLength: 1
+          maxLength: 100
           example: mountain bike
         price:
           type: number
           format: double
           minimum: 0
+          maximum: 100000000
           description: Price in euros, rounded to the nearest cent.
           example: 150.0
         price_cents:
@@ -317,6 +334,10 @@ components:
           example: 15000
         photo_url:
           type: string
+          format: uri
+          maxLength: 2048
+          pattern: "^https://"
+          description: Absolute https URL.
           example: https://example.com/bike.jpg
 
     CreateAdResponse:

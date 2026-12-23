@@ -303,25 +303,25 @@ func TestDeleteAd(t *testing.T) {
 
 	t.Run("deletes the ad", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
-		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(1)).WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(1), "user-1").WillReturnResult(sqlmock.NewResult(0, 1))
 
-		require.NoError(t, dao.DeleteAd(ctx, 1))
+		require.NoError(t, dao.DeleteAd(ctx, 1, "user-1"))
 		require.NoError(t, mock.ExpectationsWereMet())
 	})
 
 	t.Run("returns ErrNotFound when no row is deleted", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
-		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(1)).WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(1), "user-1").WillReturnResult(sqlmock.NewResult(0, 0))
 
-		assert.ErrorIs(t, dao.DeleteAd(ctx, 1), adsdao.ErrNotFound)
+		assert.ErrorIs(t, dao.DeleteAd(ctx, 1, "user-1"), adsdao.ErrNotFound)
 	})
 
 	t.Run("wraps database errors", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		dbErr := errors.New("db down")
-		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(1)).WillReturnError(dbErr)
+		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(1), "user-1").WillReturnError(dbErr)
 
-		assert.ErrorIs(t, dao.DeleteAd(ctx, 1), dbErr)
+		assert.ErrorIs(t, dao.DeleteAd(ctx, 1, "user-1"), dbErr)
 	})
 }
 
@@ -403,4 +403,20 @@ func TestPublications(t *testing.T) {
 
 		require.NoError(t, tx.LockPublications(ctx, "user-1"))
 	})
+}
+
+func TestEscapeLike(t *testing.T) {
+	assert.Equal(t, `100\% real\_deal`, escapeLike(`100% real_deal`))
+	assert.Equal(t, `a\\b`, escapeLike(`a\b`))
+	assert.Equal(t, "bike", escapeLike("bike"))
+}
+
+func TestPurgeOldRecords(t *testing.T) {
+	dao, mock := newMockDAO(t)
+	before := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	mock.ExpectExec("DELETE FROM ad_publications").WithArgs(before).WillReturnResult(sqlmock.NewResult(0, 3))
+	mock.ExpectExec("DELETE FROM import_batches").WithArgs(before).WillReturnResult(sqlmock.NewResult(0, 1))
+
+	require.NoError(t, dao.PurgeOldRecords(context.Background(), before, before))
+	require.NoError(t, mock.ExpectationsWereMet())
 }

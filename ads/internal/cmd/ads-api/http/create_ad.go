@@ -6,8 +6,8 @@ import (
 	"math"
 	"net/http"
 	"strconv"
+	"strings"
 
-	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
 )
@@ -29,8 +29,8 @@ type createAdResponse struct {
 func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		var body createAdBody
-		if err := decodeBody(r, &body); err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+		if err := decodeBody(rw, r, &body, maxBodyBytes); err != nil {
+			writeDecodeError(rw, err)
 			return
 		}
 
@@ -40,11 +40,16 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			return
 		}
 
+		if err := validateAd(body.Title, body.PhotoURL, priceCents); err != nil {
+			rw.WriteHeader(http.StatusBadRequest)
+			return
+		}
+
 		adID, err := createAd(r.Context(), usecase.CreateAdRequest{
-			Title:      body.Title,
+			Title:      strings.TrimSpace(body.Title),
 			PriceCents: priceCents,
 			PhotoURL:   body.PhotoURL,
-			OwnerID:    domain.UserID(middleware.UserIDFromRequest(r)),
+			OwnerID:    middleware.UserIDFromRequest(r),
 		})
 		if err != nil {
 			var quotaErr usecase.QuotaExceededError

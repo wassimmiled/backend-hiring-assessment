@@ -115,3 +115,28 @@ func TestHandlerGetAd(t *testing.T) {
 		assert.Equal(t, domain.AdID(7), receivedID)
 	})
 }
+
+func TestHandlerGetAdCaching(t *testing.T) {
+	srv := newGetAdServer(func(_ context.Context, id domain.AdID) (usecase.AdDetails, error) {
+		return usecase.AdDetails{Ad: domain.Ad{ID: id, Title: "bike"}}, nil
+	})
+	defer srv.Close()
+
+	resp, err := http.Get(srv.URL + "/ads/1")
+	require.NoError(t, err)
+	defer resp.Body.Close()
+
+	assert.Contains(t, resp.Header.Get("Cache-Control"), "max-age")
+	etag := resp.Header.Get("ETag")
+	require.NotEmpty(t, etag)
+
+	req, err := http.NewRequest(http.MethodGet, srv.URL+"/ads/1", nil)
+	require.NoError(t, err)
+	req.Header.Set("If-None-Match", etag)
+
+	resp2, err := http.DefaultClient.Do(req)
+	require.NoError(t, err)
+	defer resp2.Body.Close()
+
+	assert.Equal(t, http.StatusNotModified, resp2.StatusCode)
+}

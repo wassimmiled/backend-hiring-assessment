@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,7 +55,7 @@ func TestHandlerCreateAd(t *testing.T) {
 		})
 		defer srv.Close()
 
-		resp := postJSON(t, srv.URL+"/ads", validBody, "user-1")
+		resp := postJSON(t, srv.URL+"/ads", validBody, "00000000-0000-0000-0000-000000000001")
 		defer resp.Body.Close()
 
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -73,11 +74,11 @@ func TestHandlerCreateAd(t *testing.T) {
 		})
 		defer srv.Close()
 
-		resp := postJSON(t, srv.URL+"/ads", validBody, "user-42")
+		resp := postJSON(t, srv.URL+"/ads", validBody, "00000000-0000-0000-0000-000000000042")
 		defer resp.Body.Close()
 
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
-		assert.Equal(t, domain.UserID("user-42"), received.OwnerID)
+		assert.Equal(t, domain.UserID("00000000-0000-0000-0000-000000000042"), received.OwnerID)
 		assert.Equal(t, "mountain bike", received.Title)
 		assert.Equal(t, int64(15000), received.PriceCents)
 		assert.Equal(t, "https://example.com/bike.jpg", received.PhotoURL)
@@ -91,7 +92,7 @@ func TestHandlerCreateAd(t *testing.T) {
 		})
 		defer srv.Close()
 
-		resp := postJSON(t, srv.URL+"/ads", map[string]any{"title": "bike", "price": 19.99, "photo_url": "https://example.com/bike.jpg"}, "user-1")
+		resp := postJSON(t, srv.URL+"/ads", map[string]any{"title": "bike", "price": 19.99, "photo_url": "https://example.com/bike.jpg"}, "00000000-0000-0000-0000-000000000001")
 		defer resp.Body.Close()
 
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -105,7 +106,7 @@ func TestHandlerCreateAd(t *testing.T) {
 		})
 		defer srv.Close()
 
-		resp := postJSON(t, srv.URL+"/ads", map[string]any{"title": "bike", "price": 19.99, "price_cents": 500, "photo_url": "https://example.com/bike.jpg"}, "user-1")
+		resp := postJSON(t, srv.URL+"/ads", map[string]any{"title": "bike", "price": 19.99, "price_cents": 500, "photo_url": "https://example.com/bike.jpg"}, "00000000-0000-0000-0000-000000000001")
 		defer resp.Body.Close()
 
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
@@ -117,11 +118,43 @@ func TestHandlerCreateAd(t *testing.T) {
 		})
 		defer srv.Close()
 
-		resp := postJSON(t, srv.URL+"/ads", validBody, "user-1")
+		resp := postJSON(t, srv.URL+"/ads", validBody, "00000000-0000-0000-0000-000000000001")
 		defer resp.Body.Close()
 
 		assert.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
 		assert.Equal(t, "5401", resp.Header.Get("Retry-After"))
+	})
+
+	t.Run("returns 400 when the ad is invalid", func(t *testing.T) {
+		srv := newCreateAdServer(func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
+			t.Fatal("usecase should not be called")
+			return 0, nil
+		})
+		defer srv.Close()
+
+		for _, body := range []map[string]any{
+			{"title": "", "price_cents": 100, "photo_url": "https://example.com/a.jpg"},
+			{"title": "bike", "price_cents": 100, "photo_url": "javascript:alert(1)"},
+			{"title": "bike", "price_cents": -5, "photo_url": "https://example.com/a.jpg"},
+		} {
+			resp := postJSON(t, srv.URL+"/ads", body, "00000000-0000-0000-0000-000000000001")
+			assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
+			resp.Body.Close()
+		}
+	})
+
+	t.Run("returns 413 when the body is too large", func(t *testing.T) {
+		srv := newCreateAdServer(func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
+			t.Fatal("usecase should not be called")
+			return 0, nil
+		})
+		defer srv.Close()
+
+		huge := map[string]any{"title": strings.Repeat("a", 2<<20), "price_cents": 100, "photo_url": "https://example.com/a.jpg"}
+		resp := postJSON(t, srv.URL+"/ads", huge, "00000000-0000-0000-0000-000000000001")
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode)
 	})
 
 	t.Run("returns 401 when Authorization header is missing", func(t *testing.T) {
@@ -147,7 +180,7 @@ func TestHandlerCreateAd(t *testing.T) {
 		req, err := http.NewRequest(http.MethodPost, srv.URL+"/ads", bytes.NewBufferString("not json"))
 		require.NoError(t, err)
 		req.Header.Set("Content-Type", "application/json")
-		req.Header.Set("Authorization", "user-1")
+		req.Header.Set("Authorization", "00000000-0000-0000-0000-000000000001")
 
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
@@ -162,7 +195,7 @@ func TestHandlerCreateAd(t *testing.T) {
 		})
 		defer srv.Close()
 
-		resp := postJSON(t, srv.URL+"/ads", validBody, "user-1")
+		resp := postJSON(t, srv.URL+"/ads", validBody, "00000000-0000-0000-0000-000000000001")
 		defer resp.Body.Close()
 
 		assert.Equal(t, http.StatusInternalServerError, resp.StatusCode)

@@ -4,9 +4,9 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 
 	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
-	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
 )
@@ -33,11 +33,9 @@ type importAdsResponse struct {
 // handlerImportAds serves POST /ads/import. The import is all or nothing.
 func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
-		r.Body = http.MaxBytesReader(rw, r.Body, maxImportBodyBytes)
-
 		var body importAdsBody
-		if err := decodeBody(r, &body); err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+		if err := decodeBody(rw, r, &body, maxImportBodyBytes); err != nil {
+			writeDecodeError(rw, err)
 			return
 		}
 
@@ -55,14 +53,19 @@ func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 				return
 			}
 
-			items = append(items, usecase.ImportAd{Title: item.Title, PriceCents: priceCents, PhotoURL: item.PhotoURL})
+			if err := validateAd(item.Title, item.PhotoURL, priceCents); err != nil {
+				rw.WriteHeader(http.StatusBadRequest)
+				return
+			}
+
+			items = append(items, usecase.ImportAd{Title: strings.TrimSpace(item.Title), PriceCents: priceCents, PhotoURL: item.PhotoURL})
 		}
 
 		ids := []int64{}
 
 		if len(items) > 0 {
 			adIDs, err := importAds(r.Context(), usecase.ImportAdsRequest{
-				OwnerID:        domain.UserID(middleware.UserIDFromRequest(r)),
+				OwnerID:        middleware.UserIDFromRequest(r),
 				IdempotencyKey: key,
 				Ads:            items,
 			})

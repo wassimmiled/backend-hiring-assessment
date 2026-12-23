@@ -16,41 +16,27 @@ import (
 func TestDeleteAd(t *testing.T) {
 	ctx := context.Background()
 
-	t.Run("owner deletes the ad", func(t *testing.T) {
+	t.Run("deletes the ad on behalf of the requester", func(t *testing.T) {
 		m := mockdao.New(t)
-		m.On("GetAdByID", ctx, domain.AdID(42)).Return(domain.Ad{ID: 42, UserID: "user-1"}, nil)
-		m.On("DeleteAd", ctx, domain.AdID(42)).Return(nil)
+		m.On("DeleteAd", ctx, domain.AdID(42), domain.UserID("user-1")).Return(nil)
 
 		require.NoError(t, usecase.NewDeleteAdFunc(m)(ctx, 42, "user-1"))
 	})
 
-	t.Run("not found", func(t *testing.T) {
+	t.Run("not found, or not owned", func(t *testing.T) {
 		m := mockdao.New(t)
-		m.On("GetAdByID", ctx, domain.AdID(99)).Return(domain.Ad{}, adsdao.ErrNotFound)
+		m.On("DeleteAd", ctx, domain.AdID(99), domain.UserID("user-1")).Return(adsdao.ErrNotFound)
 
 		err := usecase.NewDeleteAdFunc(m)(ctx, 99, "user-1")
 
 		assert.ErrorIs(t, err, adsdao.ErrNotFound)
 	})
 
-	t.Run("forbidden when the caller is not the owner", func(t *testing.T) {
-		m := mockdao.New(t)
-		m.On("GetAdByID", ctx, domain.AdID(42)).Return(domain.Ad{ID: 42, UserID: "user-1"}, nil)
-
-		err := usecase.NewDeleteAdFunc(m)(ctx, 42, "user-2")
-
-		assert.ErrorIs(t, err, usecase.ErrForbidden)
-		m.AssertNotCalled(t, "DeleteAd")
-	})
-
-	t.Run("error from dao on delete", func(t *testing.T) {
+	t.Run("error from dao", func(t *testing.T) {
 		m := mockdao.New(t)
 		dbErr := errors.New("connection reset")
-		m.On("GetAdByID", ctx, domain.AdID(42)).Return(domain.Ad{ID: 42, UserID: "user-1"}, nil)
-		m.On("DeleteAd", ctx, domain.AdID(42)).Return(dbErr)
+		m.On("DeleteAd", ctx, domain.AdID(42), domain.UserID("user-1")).Return(dbErr)
 
-		err := usecase.NewDeleteAdFunc(m)(ctx, 42, "user-1")
-
-		assert.ErrorIs(t, err, dbErr)
+		assert.ErrorIs(t, usecase.NewDeleteAdFunc(m)(ctx, 42, "user-1"), dbErr)
 	})
 }

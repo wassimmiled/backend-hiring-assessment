@@ -42,7 +42,11 @@ Shared code:
 - Amounts are stored and handled in cents everywhere. The API exposes `price` (euros, float) and the deprecated `price_cents`; conversion and rounding live in `http/request.go`. Keep both until clients have migrated.
 - `POST /ads/import` is all-or-nothing (single transaction) and replayable with an `Idempotency-Key` header (recorded in `import_batches`). It does not go through `CreateAdFunc`.
 - `POST /ads` is limited to 5 ads per rolling 24h per user. It uses its own `ad_publications` log (so deletions do not refund the quota and imports do not count) and a per-user advisory lock taken in the creation transaction. Over quota: `429` + `Retry-After`.
-- `DELETE /ads/{adID}` is restricted to the ad's owner (`usecase.ErrForbidden` → 403).
+- `DELETE /ads/{adID}` deletes in one query restricted to the owner; an ad owned by someone else is reported as `404` (not `403`) so ads cannot be probed.
+- `RequireAuth` rejects anything that is not a UUID (`401`) and lower-cases it. Ad fields are validated in `http/validation.go` (title length, `https` photo URL, price bounds) and bodies are size-limited (`413`).
+- Reads are cacheable (`Cache-Control` + `ETag`/`304`) and the title search is backed by a trigram index; `%`/`_` in a search are escaped. `usercache` shares concurrent lookups (singleflight) and remembers failures for 10s.
+- `main.go` wraps the router with request logging (`X-Request-ID`), security headers and a per-IP rate limit (`RATE_LIMIT_RPS`/`RATE_LIMIT_BURST`, `0` disables). `/health` is liveness, `/ready` pings the database. A background job purges `ad_publications` and `import_batches` (`PURGE_INTERVAL`, `IMPORT_KEY_RETENTION`).
+- Lint: `docker run --rm -v "$PWD":/app -v gocache:/go -w /app golangci/golangci-lint:latest golangci-lint run ./...` (config in `.golangci.yml`). There is no JavaScript here, so no ESLint.
 - Migrations only run on a fresh postgres volume (`docker compose down -v` to re-apply). `ads.user_id` has no foreign key, so `ErrUnknownOwner` never triggers against the real database.
 - Postgres tests use `sqlmock` with `DAO{db: db}`; match the existing `newMockDAO` pattern. Adding a method to `dao.Store` also requires updating `dao/mock`.
 - Go is not required locally: `docker run --rm -v "$PWD":/app -v gocache:/go -w /app golang:1.26 go test ./...`.

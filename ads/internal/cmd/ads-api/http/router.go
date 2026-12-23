@@ -1,6 +1,7 @@
 package http
 
 import (
+	"context"
 	"net/http"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
@@ -14,6 +15,8 @@ type Usecases struct {
 	CreateAd  usecase.CreateAdFunc
 	ImportAds usecase.ImportAdsFunc
 	DeleteAd  usecase.DeleteAdFunc
+	// Ready reports whether the service can serve traffic, typically by checking its dependencies. A nil Ready always succeeds.
+	Ready func(ctx context.Context) error
 }
 
 // NewRouter wires the routes of the API.
@@ -29,7 +32,20 @@ func NewRouter(usecases Usecases) http.Handler {
 	mux.Handle("GET /openapi.yaml", handlerOpenAPI())
 	mux.Handle("GET /docs", handlerDocs())
 
+	// /health says the process is alive, /ready that it can serve: orchestrators restart on the former and only stop routing traffic on the latter.
 	mux.HandleFunc("GET /health", func(rw http.ResponseWriter, _ *http.Request) {
+		rw.WriteHeader(http.StatusOK)
+	})
+
+	mux.HandleFunc("GET /ready", func(rw http.ResponseWriter, r *http.Request) {
+		if usecases.Ready != nil {
+			if err := usecases.Ready(r.Context()); err != nil {
+				rw.WriteHeader(http.StatusServiceUnavailable)
+
+				return
+			}
+		}
+
 		rw.WriteHeader(http.StatusOK)
 	})
 

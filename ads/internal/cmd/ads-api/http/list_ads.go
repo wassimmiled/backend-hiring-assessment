@@ -1,7 +1,6 @@
 package http
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 	"time"
@@ -103,7 +102,6 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 			resp.NextCursor = encodeCursor(*page.Next)
 		}
 
-		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(resp)
+		writeCacheableJSON(rw, r, resp)
 	}
 }

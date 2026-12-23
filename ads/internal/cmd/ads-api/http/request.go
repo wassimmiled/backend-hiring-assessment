@@ -25,8 +25,11 @@ func adIDFromURL(r *http.Request) (domain.AdID, error) {
 	return domain.AdID(id), nil
 }
 
-func decodeBody(r *http.Request, target any) error {
-	decoder := json.NewDecoder(r.Body)
+// maxBodyBytes bounds the size of a request body.
+const maxBodyBytes = 1 << 20
+
+func decodeBody(rw http.ResponseWriter, r *http.Request, target any, limit int64) error {
+	decoder := json.NewDecoder(http.MaxBytesReader(rw, r.Body, limit))
 	decoder.DisallowUnknownFields()
 
 	if err := decoder.Decode(target); err != nil {
@@ -34,6 +37,18 @@ func decodeBody(r *http.Request, target any) error {
 	}
 
 	return nil
+}
+
+// writeDecodeError answers 413 when the body was too large and 400 when it was malformed.
+func writeDecodeError(rw http.ResponseWriter, err error) {
+	var tooLarge *http.MaxBytesError
+	if errors.As(err, &tooLarge) {
+		rw.WriteHeader(http.StatusRequestEntityTooLarge)
+
+		return
+	}
+
+	rw.WriteHeader(http.StatusBadRequest)
 }
 
 // errInvalidPrice is returned when a price cannot be turned into a non-negative amount of cents.

@@ -1,6 +1,8 @@
 package http
 
 import (
+	"context"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -29,5 +31,33 @@ func TestDocs(t *testing.T) {
 
 		assert.Equal(t, http.StatusOK, resp.StatusCode)
 		assert.Contains(t, resp.Header.Get("Content-Type"), "text/html")
+	})
+}
+
+func TestHealthAndReady(t *testing.T) {
+	t.Run("ready succeeds when the dependencies are up", func(t *testing.T) {
+		srv := httptest.NewServer(NewRouter(Usecases{Ready: func(context.Context) error { return nil }}))
+		defer srv.Close()
+
+		resp, err := http.Get(srv.URL + "/ready")
+		require.NoError(t, err)
+		defer resp.Body.Close()
+
+		assert.Equal(t, http.StatusOK, resp.StatusCode)
+	})
+
+	t.Run("ready fails when a dependency is down while health still succeeds", func(t *testing.T) {
+		srv := httptest.NewServer(NewRouter(Usecases{Ready: func(context.Context) error { return errors.New("db down") }}))
+		defer srv.Close()
+
+		resp, err := http.Get(srv.URL + "/ready")
+		require.NoError(t, err)
+		defer resp.Body.Close()
+		assert.Equal(t, http.StatusServiceUnavailable, resp.StatusCode)
+
+		resp2, err := http.Get(srv.URL + "/health")
+		require.NoError(t, err)
+		defer resp2.Body.Close()
+		assert.Equal(t, http.StatusOK, resp2.StatusCode)
 	})
 }

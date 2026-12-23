@@ -50,7 +50,7 @@ func TestHandlerImportAds(t *testing.T) {
 		require.NoError(t, err)
 		req, err := http.NewRequest(http.MethodPost, srv.URL+"/ads/import", bytes.NewReader(b))
 		require.NoError(t, err)
-		req.Header.Set("Authorization", "user-42")
+		req.Header.Set("Authorization", "00000000-0000-0000-0000-000000000042")
 		req.Header.Set("Idempotency-Key", "import-1")
 
 		resp, err := http.DefaultClient.Do(req)
@@ -63,7 +63,7 @@ func TestHandlerImportAds(t *testing.T) {
 		require.NoError(t, json.NewDecoder(resp.Body).Decode(&got))
 		assert.Equal(t, []int64{10, 11}, got.IDs)
 
-		assert.Equal(t, domain.UserID("user-42"), received.OwnerID)
+		assert.Equal(t, domain.UserID("00000000-0000-0000-0000-000000000042"), received.OwnerID)
 		assert.Equal(t, "import-1", received.IdempotencyKey)
 		assert.Equal(t, []usecase.ImportAd{
 			{Title: "bike", PriceCents: 5000, PhotoURL: "https://example.com/bike.jpg"},
@@ -75,7 +75,7 @@ func TestHandlerImportAds(t *testing.T) {
 		srv := newImportAdsServer(neverCalled(t))
 		defer srv.Close()
 
-		resp := postJSON(t, srv.URL+"/ads/import", importAdsBody{Ads: []createAdBody{}}, "user-1")
+		resp := postJSON(t, srv.URL+"/ads/import", importAdsBody{Ads: []createAdBody{}}, "00000000-0000-0000-0000-000000000001")
 		defer resp.Body.Close()
 
 		assert.Equal(t, http.StatusCreated, resp.StatusCode)
@@ -102,7 +102,7 @@ func TestHandlerImportAds(t *testing.T) {
 
 		req, err := http.NewRequest(http.MethodPost, srv.URL+"/ads/import", nil)
 		require.NoError(t, err)
-		req.Header.Set("Authorization", "user-1")
+		req.Header.Set("Authorization", "00000000-0000-0000-0000-000000000001")
 
 		resp, err := http.DefaultClient.Do(req)
 		require.NoError(t, err)
@@ -116,7 +116,7 @@ func TestHandlerImportAds(t *testing.T) {
 		defer srv.Close()
 
 		body := importAdsBody{Ads: make([]createAdBody, maxImportAds+1)}
-		resp := postJSON(t, srv.URL+"/ads/import", body, "user-1")
+		resp := postJSON(t, srv.URL+"/ads/import", body, "00000000-0000-0000-0000-000000000001")
 		defer resp.Body.Close()
 
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
@@ -128,7 +128,7 @@ func TestHandlerImportAds(t *testing.T) {
 
 		negative := -1.0
 		body := importAdsBody{Ads: []createAdBody{{Title: "bike", Price: &negative}}}
-		resp := postJSON(t, srv.URL+"/ads/import", body, "user-1")
+		resp := postJSON(t, srv.URL+"/ads/import", body, "00000000-0000-0000-0000-000000000001")
 		defer resp.Body.Close()
 
 		assert.Equal(t, http.StatusBadRequest, resp.StatusCode)
@@ -148,7 +148,7 @@ func TestHandlerImportAds(t *testing.T) {
 			})
 			defer srv.Close()
 
-			resp := postJSON(t, srv.URL+"/ads/import", twoAds(), "user-1")
+			resp := postJSON(t, srv.URL+"/ads/import", twoAds(), "00000000-0000-0000-0000-000000000001")
 			defer resp.Body.Close()
 
 			assert.Equal(t, tt.want, resp.StatusCode)

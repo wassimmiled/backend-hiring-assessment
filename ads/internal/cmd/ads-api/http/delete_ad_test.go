@@ -47,12 +47,11 @@ func TestHandlerDeleteAd(t *testing.T) {
 		auth string
 		want int
 	}{
-		{name: "204 on success", path: "/ads/42", auth: "user-1", want: http.StatusNoContent},
+		{name: "204 on success", path: "/ads/42", auth: "00000000-0000-0000-0000-000000000001", want: http.StatusNoContent},
 		{name: "401 without auth", path: "/ads/42", want: http.StatusUnauthorized},
-		{name: "400 on invalid id", path: "/ads/abc", auth: "user-1", want: http.StatusBadRequest},
-		{name: "404 when not found", err: adsdao.ErrNotFound, path: "/ads/42", auth: "user-1", want: http.StatusNotFound},
-		{name: "403 when not owner", err: usecase.ErrForbidden, path: "/ads/42", auth: "user-2", want: http.StatusForbidden},
-		{name: "500 on unexpected error", err: errors.New("boom"), path: "/ads/42", auth: "user-1", want: http.StatusInternalServerError},
+		{name: "400 on invalid id", path: "/ads/abc", auth: "00000000-0000-0000-0000-000000000001", want: http.StatusBadRequest},
+		{name: "404 when not found", err: adsdao.ErrNotFound, path: "/ads/42", auth: "00000000-0000-0000-0000-000000000001", want: http.StatusNotFound},
+		{name: "500 on unexpected error", err: errors.New("boom"), path: "/ads/42", auth: "00000000-0000-0000-0000-000000000001", want: http.StatusInternalServerError},
 	}
 
 	for _, tt := range tests {

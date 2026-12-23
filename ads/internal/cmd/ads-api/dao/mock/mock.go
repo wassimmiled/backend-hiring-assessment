@@ -87,8 +87,8 @@ func (m *Mock) SaveImportBatch(ctx context.Context, owner domain.UserID, key str
 }
 
 // DeleteAd returns the error set on the mock.
-func (m *Mock) DeleteAd(ctx context.Context, id domain.AdID) error {
-	return m.Called(ctx, id).Error(0)
+func (m *Mock) DeleteAd(ctx context.Context, id domain.AdID, owner domain.UserID) error {
+	return m.Called(ctx, id, owner).Error(0)
 }
 
 // Begin returns the mock itself as the transaction, so expectations stay set on a single object, and the error set on the mock.

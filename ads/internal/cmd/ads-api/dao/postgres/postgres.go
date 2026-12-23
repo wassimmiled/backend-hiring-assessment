@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5/pgconn"
@@ -30,15 +31,38 @@ type queryRunner interface {
 	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
 }
 
+type poolConfig struct{ maxOpen, maxIdle int }
+
+// Option customizes the connection pool opened by New.
+type Option func(*poolConfig)
+
+// WithPool sets the maximum number of open and idle connections. Non-positive values keep the default.
+func WithPool(maxOpen, maxIdle int) Option {
+	return func(c *poolConfig) {
+		if maxOpen > 0 {
+			c.maxOpen = maxOpen
+		}
+
+		if maxIdle > 0 {
+			c.maxIdle = maxIdle
+		}
+	}
+}
+
 // New opens a connection pool to the given DSN and checks that the database is reachable. The caller is responsible for calling Close.
-func New(ctx context.Context, dsn string) (*DAO, error) {
+func New(ctx context.Context, dsn string, opts ...Option) (*DAO, error) {
+	pool := poolConfig{maxOpen: 10, maxIdle: 5}
+	for _, opt := range opts {
+		opt(&pool)
+	}
+
 	db, err := sql.Open("pgx", dsn)
 	if err != nil {
 		return nil, fmt.Errorf("unable to open database: %w", err)
 	}
 
-	db.SetMaxOpenConns(10)
-	db.SetMaxIdleConns(5)
+	db.SetMaxOpenConns(pool.maxOpen)
+	db.SetMaxIdleConns(pool.maxIdle)
 	db.SetConnMaxLifetime(time.Hour)
 
 	if err := db.PingContext(ctx); err != nil {
@@ -130,7 +154,7 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 		req.OwnerID,
 		req.MinPriceCents,
 		req.MaxPriceCents,
-		req.Title,
+		escapeLike(req.Title),
 		int64(req.Limit),
 		afterCreatedAt,
 		afterID,
@@ -190,11 +214,11 @@ func (d *DAO) CreateAd(ctx context.Context, req adsdao.CreateAdRequest) (domain.
 	return id, nil
 }
 
-// DeleteAd removes an ad, or returns dao.ErrNotFound.
-func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID) error {
-	const query = `DELETE FROM ads WHERE id = $1`
+// DeleteAd removes an ad owned by owner, or returns dao.ErrNotFound.
+func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID, owner domain.UserID) error {
+	const query = `DELETE FROM ads WHERE id = $1 AND user_id = $2::uuid`
 
-	res, err := d.runner().ExecContext(ctx, query, int64(id))
+	res, err := d.runner().ExecContext(ctx, query, int64(id), string(owner))
 	if err != nil {
 		return fmt.Errorf("unable to delete ad: %w", err)
 	}
@@ -300,6 +324,33 @@ func (d *DAO) SaveImportBatch(ctx context.Context, owner domain.UserID, key stri
 		}
 
 		return fmt.Errorf("unable to save import batch: %w", err)
+	}
+
+	return nil
+}
+
+// likeEscaper neutralizes the characters that are wildcards in a LIKE pattern, so that a title search is always a plain substring search.
+var likeEscaper = strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`)
+
+func escapeLike(s string) string { return likeEscaper.Replace(s) }
+
+// Ping checks that the database is reachable.
+func (d *DAO) Ping(ctx context.Context) error {
+	if err := d.db.PingContext(ctx); err != nil {
+		return fmt.Errorf("unable to reach database: %w", err)
+	}
+
+	return nil
+}
+
+// PurgeOldRecords deletes the publication log entries older than publicationsBefore and the import records older than importsBefore. Both only serve a limited time (the quota window and the idempotency retention).
+func (d *DAO) PurgeOldRecords(ctx context.Context, publicationsBefore, importsBefore time.Time) error {
+	if _, err := d.db.ExecContext(ctx, `DELETE FROM ad_publications WHERE published_at < $1`, publicationsBefore); err != nil {
+		return fmt.Errorf("unable to purge publications: %w", err)
+	}
+
+	if _, err := d.db.ExecContext(ctx, `DELETE FROM import_batches WHERE created_at < $1`, importsBefore); err != nil {
+		return fmt.Errorf("unable to purge import batches: %w", err)
 	}
 
 	return nil

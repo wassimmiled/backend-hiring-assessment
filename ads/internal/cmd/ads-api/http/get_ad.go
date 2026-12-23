@@ -1,7 +1,6 @@
 package http
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"time"
@@ -57,7 +56,6 @@ func handlerGetAd(getAd usecase.GetAdByIDFunc) http.HandlerFunc {
 			return
 		}
 
-		rw.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(rw).Encode(adToGetAdResponse(ad))
+		writeCacheableJSON(rw, r, adToGetAdResponse(ad))
 	}
 }

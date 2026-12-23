@@ -25,8 +25,8 @@ type Store interface {
 	GetImportBatch(ctx context.Context, owner domain.UserID, key string) (ImportBatch, error)
 	// SaveImportBatch records the result of a bulk import. It returns ErrImportExists when the key was already used by owner, including by a concurrent transaction.
 	SaveImportBatch(ctx context.Context, owner domain.UserID, key string, batch ImportBatch) error
-	// DeleteAd removes an ad, or returns ErrNotFound when no ad matches the identifier.
-	DeleteAd(ctx context.Context, id domain.AdID) error
+	// DeleteAd removes an ad owned by owner, or returns ErrNotFound when no such ad exists. An ad belonging to someone else is reported as not found.
+	DeleteAd(ctx context.Context, id domain.AdID, owner domain.UserID) error
 }
 
 // DAO stores and retrieves ads.
