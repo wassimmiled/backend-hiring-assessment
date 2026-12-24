@@ -137,7 +137,8 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 	const query = `
 		SELECT ` + adColumns + `
 		FROM ads
-		WHERE ($1 = '' OR user_id::text = $1)
+		WHERE deleted_at IS NULL
+		  AND ($1 = '' OR user_id::text = $1)
 		  AND ($2 = 0 OR price_cents >= $2)
 		  AND ($3 = 0 OR price_cents <= $3)
 		  AND ($4 = '' OR title ILIKE '%' || $4 || '%')
@@ -183,7 +184,7 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 
 // GetAdByID returns a single ad, or dao.ErrNotFound.
 func (d *DAO) GetAdByID(ctx context.Context, id domain.AdID) (domain.Ad, error) {
-	const query = `SELECT ` + adColumns + ` FROM ads WHERE id = $1`
+	const query = `SELECT ` + adColumns + ` FROM ads WHERE id = $1 AND deleted_at IS NULL`
 
 	ad, err := scanAd(d.runner().QueryRowContext(ctx, query, int64(id)))
 	if err != nil {
@@ -214,9 +215,9 @@ func (d *DAO) CreateAd(ctx context.Context, req adsdao.CreateAdRequest) (domain.
 	return id, nil
 }
 
-// DeleteAd removes an ad owned by owner, or returns dao.ErrNotFound.
+// DeleteAd hides an ad owned by owner (soft delete), or returns dao.ErrNotFound.
 func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID, owner domain.UserID) error {
-	const query = `DELETE FROM ads WHERE id = $1 AND user_id = $2::uuid`
+	const query = `UPDATE ads SET deleted_at = now(), updated_at = now() WHERE id = $1 AND user_id = $2::uuid AND deleted_at IS NULL`
 
 	res, err := d.runner().ExecContext(ctx, query, int64(id), string(owner))
 	if err != nil {
@@ -343,14 +344,18 @@ func (d *DAO) Ping(ctx context.Context) error {
 	return nil
 }
 
-// PurgeOldRecords deletes the publication log entries older than publicationsBefore and the import records older than importsBefore. Both only serve a limited time (the quota window and the idempotency retention).
-func (d *DAO) PurgeOldRecords(ctx context.Context, publicationsBefore, importsBefore time.Time) error {
+// PurgeOldRecords deletes the publication log entries older than publicationsBefore, the import records older than importsBefore and the ads deleted before deletedAdsBefore. Each only serves a limited time: the quota window, the idempotency retention and the grace period to restore an ad.
+func (d *DAO) PurgeOldRecords(ctx context.Context, publicationsBefore, importsBefore, deletedAdsBefore time.Time) error {
 	if _, err := d.db.ExecContext(ctx, `DELETE FROM ad_publications WHERE published_at < $1`, publicationsBefore); err != nil {
 		return fmt.Errorf("unable to purge publications: %w", err)
 	}
 
 	if _, err := d.db.ExecContext(ctx, `DELETE FROM import_batches WHERE created_at < $1`, importsBefore); err != nil {
 		return fmt.Errorf("unable to purge import batches: %w", err)
+	}
+
+	if _, err := d.db.ExecContext(ctx, `DELETE FROM ads WHERE deleted_at IS NOT NULL AND deleted_at < $1`, deletedAdsBefore); err != nil {
+		return fmt.Errorf("unable to purge deleted ads: %w", err)
 	}
 
 	return nil

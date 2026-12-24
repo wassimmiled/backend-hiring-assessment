@@ -32,6 +32,8 @@ type Config struct {
 	PurgeInterval time.Duration
 	// ImportKeyRetention is how long the result of an import stays replayable through its Idempotency-Key.
 	ImportKeyRetention time.Duration
+	// DeletedAdRetention is how long a deleted ad is kept, hidden, before being removed for good.
+	DeletedAdRetention time.Duration
 }
 
 // Load reads the configuration from the environment.
@@ -50,6 +52,7 @@ func Load() Config {
 		RateLimitBurst:     integer("RATE_LIMIT_BURST", 100),
 		PurgeInterval:      duration("PURGE_INTERVAL", time.Hour),
 		ImportKeyRetention: duration("IMPORT_KEY_RETENTION", 7*24*time.Hour),
+		DeletedAdRetention: duration("DELETED_AD_RETENTION", 30*24*time.Hour),
 	}
 }
 

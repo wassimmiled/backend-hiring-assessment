@@ -303,7 +303,7 @@ func TestDeleteAd(t *testing.T) {
 
 	t.Run("deletes the ad", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
-		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(1), "user-1").WillReturnResult(sqlmock.NewResult(0, 1))
+		mock.ExpectExec("UPDATE ads SET deleted_at").WithArgs(int64(1), "user-1").WillReturnResult(sqlmock.NewResult(0, 1))
 
 		require.NoError(t, dao.DeleteAd(ctx, 1, "user-1"))
 		require.NoError(t, mock.ExpectationsWereMet())
@@ -311,7 +311,7 @@ func TestDeleteAd(t *testing.T) {
 
 	t.Run("returns ErrNotFound when no row is deleted", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
-		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(1), "user-1").WillReturnResult(sqlmock.NewResult(0, 0))
+		mock.ExpectExec("UPDATE ads SET deleted_at").WithArgs(int64(1), "user-1").WillReturnResult(sqlmock.NewResult(0, 0))
 
 		assert.ErrorIs(t, dao.DeleteAd(ctx, 1, "user-1"), adsdao.ErrNotFound)
 	})
@@ -319,7 +319,7 @@ func TestDeleteAd(t *testing.T) {
 	t.Run("wraps database errors", func(t *testing.T) {
 		dao, mock := newMockDAO(t)
 		dbErr := errors.New("db down")
-		mock.ExpectExec("DELETE FROM ads").WithArgs(int64(1), "user-1").WillReturnError(dbErr)
+		mock.ExpectExec("UPDATE ads SET deleted_at").WithArgs(int64(1), "user-1").WillReturnError(dbErr)
 
 		assert.ErrorIs(t, dao.DeleteAd(ctx, 1, "user-1"), dbErr)
 	})
@@ -416,7 +416,8 @@ func TestPurgeOldRecords(t *testing.T) {
 	before := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
 	mock.ExpectExec("DELETE FROM ad_publications").WithArgs(before).WillReturnResult(sqlmock.NewResult(0, 3))
 	mock.ExpectExec("DELETE FROM import_batches").WithArgs(before).WillReturnResult(sqlmock.NewResult(0, 1))
+	mock.ExpectExec("DELETE FROM ads WHERE deleted_at").WithArgs(before).WillReturnResult(sqlmock.NewResult(0, 2))
 
-	require.NoError(t, dao.PurgeOldRecords(context.Background(), before, before))
+	require.NoError(t, dao.PurgeOldRecords(context.Background(), before, before, before))
 	require.NoError(t, mock.ExpectationsWereMet())
 }

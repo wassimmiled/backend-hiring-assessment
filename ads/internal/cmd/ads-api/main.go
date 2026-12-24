@@ -55,7 +55,7 @@ func run() error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 
-	go runPurge(ctx, adDAO, cfg.PurgeInterval, usecase.PublicationWindow, cfg.ImportKeyRetention)
+	go runPurge(ctx, adDAO, cfg.PurgeInterval, usecase.PublicationWindow, cfg.ImportKeyRetention, cfg.DeletedAdRetention)
 
 	router := http.NewRouter(http.Usecases{
 		Ready:     adDAO.Ping,
