@@ -161,7 +161,32 @@ func TestHandlerListAds(t *testing.T) {
 		assert.Empty(t, last.NextCursor)
 	})
 
-	for _, query := range []string{"limit=0", "limit=-1", "limit=abc", "cursor=not-a-cursor"} {
+	t.Run("a cursor is only valid for the sort order it was made for", func(t *testing.T) {
+		next := domain.AdCursor{CreatedAt: createdAt, PriceCents: 500, ID: 42}
+		srv := newListAdsServer(func(_ context.Context, req usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
+			return usecase.ListAdsResult{Ads: []domain.Ad{{ID: 43}}, Next: &next}, nil
+		})
+		defer srv.Close()
+
+		resp, err := http.Get(srv.URL + "/ads?sort=price_asc")
+		require.NoError(t, err)
+		defer resp.Body.Close()
+
+		var first listAdsResponse
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&first))
+
+		same, err := http.Get(srv.URL + "/ads?sort=price_asc&cursor=" + first.NextCursor)
+		require.NoError(t, err)
+		defer same.Body.Close()
+		assert.Equal(t, http.StatusOK, same.StatusCode)
+
+		other, err := http.Get(srv.URL + "/ads?sort=price_desc&cursor=" + first.NextCursor)
+		require.NoError(t, err)
+		defer other.Body.Close()
+		assert.Equal(t, http.StatusBadRequest, other.StatusCode)
+	})
+
+	for _, query := range []string{"limit=0", "limit=-1", "limit=abc", "cursor=not-a-cursor", "sort=title"} {
 		t.Run("returns 400 on invalid "+query, func(t *testing.T) {
 			srv := newListAdsServer(func(_ context.Context, _ usecase.ListAdsRequest) (usecase.ListAdsResult, error) {
 				t.Fatal("usecase should not be called")

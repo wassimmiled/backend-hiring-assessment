@@ -62,10 +62,19 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 			req.Limit = limit
 		}
 
+		req.Sort = domain.SortNewest
+		if raw := q.Get("sort"); raw != "" {
+			req.Sort = domain.SortOrder(raw)
+			if !req.Sort.Valid() {
+				problem.Write(rw, http.StatusBadRequest, "invalid_parameter", "sort must be one of newest, price_asc, price_desc")
+				return
+			}
+		}
+
 		if raw := q.Get("cursor"); raw != "" {
-			after, err := decodeCursor(raw)
+			after, err := decodeCursor(raw, req.Sort)
 			if err != nil {
-				problem.Write(rw, http.StatusBadRequest, "invalid_parameter", "cursor is not valid")
+				problem.Write(rw, http.StatusBadRequest, "invalid_parameter", "cursor is not valid for this sort order")
 				return
 			}
 
@@ -100,7 +109,7 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 
 		resp := listAdsResponse{Ads: items}
 		if page.Next != nil {
-			resp.NextCursor = encodeCursor(*page.Next)
+			resp.NextCursor = encodeCursor(*page.Next, req.Sort)
 		}
 
 		writeCacheableJSON(rw, r, resp)

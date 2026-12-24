@@ -132,9 +132,9 @@ func (d *DAO) Rollback() error {
 	return nil
 }
 
-// SearchAds returns all ads matching the filters.
-func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]domain.Ad, error) {
-	const query = `
+// The three listing orders. The text only ever comes from these constants, never from a caller. Postgres cannot type a parameter the query does not mention, so each query numbers only the parameters it uses: $1 to $5 are the filters and the limit, then the cursor is ($6 date, $7 id) when sorting by date and ($6 id, $7 price) when sorting by price.
+const (
+	searchHead = `
 		SELECT ` + adColumns + `
 		FROM ads
 		WHERE deleted_at IS NULL
@@ -142,24 +142,49 @@ func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]dom
 		  AND ($2 = 0 OR price_cents >= $2)
 		  AND ($3 = 0 OR price_cents <= $3)
 		  AND ($4 = '' OR title ILIKE '%' || $4 || '%')
-		  AND ($6::timestamptz IS NULL OR (created_at, id) < ($6::timestamptz, $7::bigint))
-		ORDER BY created_at DESC, id DESC
+		  AND `
+	searchTail = `
 		LIMIT NULLIF($5::int, 0)`
 
-	var afterCreatedAt, afterID any
-	if req.After != nil {
-		afterCreatedAt, afterID = req.After.CreatedAt, int64(req.After.ID)
+	searchNewest    = searchHead + `($6::timestamptz IS NULL OR (created_at, id) < ($6::timestamptz, $7::bigint))` + ` ORDER BY created_at DESC, id DESC` + searchTail
+	searchPriceAsc  = searchHead + `($7::bigint IS NULL OR (price_cents, id) > ($7::bigint, $6::bigint))` + ` ORDER BY price_cents ASC, id ASC` + searchTail
+	searchPriceDesc = searchHead + `($7::bigint IS NULL OR (price_cents, id) < ($7::bigint, $6::bigint))` + ` ORDER BY price_cents DESC, id DESC` + searchTail
+)
+
+// SearchAds returns the ads matching the filters, in the requested order.
+func (d *DAO) SearchAds(ctx context.Context, req adsdao.SearchAdsRequest) ([]domain.Ad, error) {
+	query := searchNewest
+
+	switch req.Sort {
+	case domain.SortPriceAsc:
+		query = searchPriceAsc
+	case domain.SortPriceDesc:
+		query = searchPriceDesc
+	case domain.SortNewest, "":
+	default:
+		return nil, fmt.Errorf("unable to search ads: unknown sort %q", req.Sort)
 	}
 
-	rows, err := d.runner().QueryContext(ctx, query,
+	args := []any{
 		req.OwnerID,
 		req.MinPriceCents,
 		req.MaxPriceCents,
 		escapeLike(req.Title),
 		int64(req.Limit),
-		afterCreatedAt,
-		afterID,
-	)
+	}
+
+	switch {
+	case query == searchNewest && req.After != nil:
+		args = append(args, req.After.CreatedAt, int64(req.After.ID))
+	case query == searchNewest:
+		args = append(args, nil, nil)
+	case req.After != nil:
+		args = append(args, int64(req.After.ID), req.After.PriceCents)
+	default:
+		args = append(args, nil, nil)
+	}
+
+	rows, err := d.runner().QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("unable to search ads: %w", err)
 	}

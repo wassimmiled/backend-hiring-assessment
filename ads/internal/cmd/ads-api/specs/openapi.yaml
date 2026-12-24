@@ -38,7 +38,7 @@ paths:
     get:
       summary: List ads
       description: |
-        Returns one page of ads, newest first. When more ads exist, the response contains a `next_cursor`: pass it as `cursor` (with the same filters) to get the following page. The last page has no `next_cursor`.
+        Returns one page of ads, newest first unless `sort` says otherwise. When more ads exist, the response contains a `next_cursor`: pass it as `cursor` (with the same filters) to get the following page. The last page has no `next_cursor`.
       operationId: listAds
       tags: [ads]
       parameters:
@@ -51,9 +51,16 @@ paths:
             maximum: 100
             default: 20
           example: 20
+        - name: sort
+          in: query
+          description: Order of the listing. A cursor is only valid for the order it was returned with.
+          schema:
+            type: string
+            enum: [newest, price_asc, price_desc]
+            default: newest
         - name: cursor
           in: query
-          description: Opaque value of `next_cursor` from the previous page.
+          description: Opaque value of `next_cursor` from the previous page (same filters and same `sort`).
           schema:
             type: string
         - name: title

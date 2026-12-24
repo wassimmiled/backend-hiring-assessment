@@ -94,6 +94,35 @@ func TestSearchAdsPagination(t *testing.T) {
 	})
 }
 
+func TestSearchAdsSort(t *testing.T) {
+	ctx := context.Background()
+	after := domain.AdCursor{PriceCents: 500, ID: 7}
+
+	for sort, want := range map[domain.SortOrder]string{
+		domain.SortNewest:    "ORDER BY created_at DESC, id DESC",
+		domain.SortPriceAsc:  "ORDER BY price_cents ASC, id ASC",
+		domain.SortPriceDesc: "ORDER BY price_cents DESC, id DESC",
+	} {
+		t.Run(string(sort), func(t *testing.T) {
+			dao, mock := newMockDAO(t)
+			mock.ExpectQuery(want).WithArgs(sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg(), sqlmock.AnyArg()).WillReturnRows(sqlmock.NewRows(adCols))
+
+			_, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Sort: sort, After: &after})
+
+			require.NoError(t, err)
+			require.NoError(t, mock.ExpectationsWereMet())
+		})
+	}
+
+	t.Run("refuses an unknown order", func(t *testing.T) {
+		dao, _ := newMockDAO(t)
+
+		_, err := dao.SearchAds(ctx, adsdao.SearchAdsRequest{Sort: "title; DROP TABLE ads"})
+
+		assert.Error(t, err)
+	})
+}
+
 func TestGetAdByID(t *testing.T) {
 	ctx := context.Background()
 	createdAt := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)

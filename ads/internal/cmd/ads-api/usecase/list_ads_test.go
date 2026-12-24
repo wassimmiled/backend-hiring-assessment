@@ -33,7 +33,7 @@ func TestListAds(t *testing.T) {
 			{ID: 1, Title: "bike", Price: 5000, UserID: "user-1"},
 			{ID: 2, Title: "scooter", Price: 12000, UserID: "user-2"},
 		}
-		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Title: "bike", Limit: usecase.DefaultListLimit + 1}).Return(want, nil)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Title: "bike", Limit: usecase.DefaultListLimit + 1, Sort: domain.SortNewest}).Return(want, nil)
 
 		got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Title: "bike"})
 
@@ -44,7 +44,7 @@ func TestListAds(t *testing.T) {
 
 	t.Run("returns no ads when none match", func(t *testing.T) {
 		m := mock.New(t)
-		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Title: "ufo", Limit: usecase.DefaultListLimit + 1}).Return(nil, nil)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Title: "ufo", Limit: usecase.DefaultListLimit + 1, Sort: domain.SortNewest}).Return(nil, nil)
 
 		got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Title: "ufo"})
 
@@ -56,19 +56,19 @@ func TestListAds(t *testing.T) {
 	t.Run("returns a cursor on the last returned ad when more ads exist", func(t *testing.T) {
 		m := mock.New(t)
 		all := adsN(4)
-		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: 4}).Return(all, nil)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: 4, Sort: domain.SortNewest}).Return(all, nil)
 
 		got, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Limit: 3})
 
 		require.NoError(t, err)
 		assert.Equal(t, all[:3], got.Ads)
-		assert.Equal(t, &domain.AdCursor{CreatedAt: all[2].CreatedAt, ID: all[2].ID}, got.Next)
+		assert.Equal(t, &domain.AdCursor{CreatedAt: all[2].CreatedAt, PriceCents: all[2].Price, ID: all[2].ID}, got.Next)
 	})
 
 	t.Run("forwards the cursor", func(t *testing.T) {
 		m := mock.New(t)
 		after := &domain.AdCursor{CreatedAt: now, ID: 9}
-		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.DefaultListLimit + 1, After: after}).Return(nil, nil)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.DefaultListLimit + 1, Sort: domain.SortNewest, After: after}).Return(nil, nil)
 
 		_, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{After: after})
 
@@ -77,9 +77,18 @@ func TestListAds(t *testing.T) {
 
 	t.Run("caps the page size", func(t *testing.T) {
 		m := mock.New(t)
-		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.MaxListLimit + 1}).Return(nil, nil)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.MaxListLimit + 1, Sort: domain.SortNewest}).Return(nil, nil)
 
 		_, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Limit: 10_000})
+
+		require.NoError(t, err)
+	})
+
+	t.Run("forwards the sort order", func(t *testing.T) {
+		m := mock.New(t)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.DefaultListLimit + 1, Sort: domain.SortPriceAsc}).Return(nil, nil)
+
+		_, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{Sort: domain.SortPriceAsc})
 
 		require.NoError(t, err)
 	})
@@ -87,7 +96,7 @@ func TestListAds(t *testing.T) {
 	t.Run("wraps DAO errors", func(t *testing.T) {
 		m := mock.New(t)
 		dbErr := errors.New("connection reset")
-		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.DefaultListLimit + 1}).Return(nil, dbErr)
+		m.On("SearchAds", ctx, adsdao.SearchAdsRequest{Limit: usecase.DefaultListLimit + 1, Sort: domain.SortNewest}).Return(nil, dbErr)
 
 		_, err := usecase.NewListAdsFunc(m)(ctx, usecase.ListAdsRequest{})
 

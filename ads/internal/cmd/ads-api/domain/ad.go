@@ -23,10 +23,28 @@ type Ad struct {
 	CreatedAt time.Time
 }
 
-// AdCursor is the position of an ad in the listing order (newest first, then highest id). Listing "after" a cursor returns the ads that come next.
+// SortOrder is the order ads are listed in. Whatever the order, ties are broken by id so that the order is total and pagination never skips or repeats an ad.
+type SortOrder string
+
+const (
+	// SortNewest lists the most recent ads first. It is the default.
+	SortNewest SortOrder = "newest"
+	// SortPriceAsc lists the cheapest ads first.
+	SortPriceAsc SortOrder = "price_asc"
+	// SortPriceDesc lists the most expensive ads first.
+	SortPriceDesc SortOrder = "price_desc"
+)
+
+// Valid reports whether s is a known order.
+func (s SortOrder) Valid() bool {
+	return s == SortNewest || s == SortPriceAsc || s == SortPriceDesc
+}
+
+// AdCursor is the position of an ad in a listing. Listing "after" a cursor returns the ads that come next in the same order.
 type AdCursor struct {
-	CreatedAt time.Time
-	ID        AdID
+	CreatedAt  time.Time
+	PriceCents int64
+	ID         AdID
 }
 
 // String returns the decimal representation of the identifier.

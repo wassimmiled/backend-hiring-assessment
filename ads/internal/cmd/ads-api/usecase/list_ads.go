@@ -27,6 +27,8 @@ type (
 		Title         string
 		// Limit is the page size. It defaults to DefaultListLimit and is capped to MaxListLimit.
 		Limit int
+		// Sort is the order of the listing. It defaults to domain.SortNewest.
+		Sort domain.SortOrder
 		// After is the Next cursor of the previous page. Nil requests the first page.
 		After *domain.AdCursor
 	}
@@ -56,6 +58,11 @@ func (uc listAds) listAds(ctx context.Context, req ListAdsRequest) (ListAdsResul
 
 	limit = min(limit, MaxListLimit)
 
+	sort := req.Sort
+	if sort == "" {
+		sort = domain.SortNewest
+	}
+
 	// Asking for one more ad than needed tells whether another page exists, without a count query.
 	ads, err := uc.adDAO.SearchAds(ctx, adsdao.SearchAdsRequest{
 		OwnerID:       req.OwnerID,
@@ -63,6 +70,7 @@ func (uc listAds) listAds(ctx context.Context, req ListAdsRequest) (ListAdsResul
 		MaxPriceCents: req.MaxPriceCents,
 		Title:         req.Title,
 		Limit:         limit + 1,
+		Sort:          sort,
 		After:         req.After,
 	})
 	if err != nil {
@@ -76,5 +84,5 @@ func (uc listAds) listAds(ctx context.Context, req ListAdsRequest) (ListAdsResul
 	ads = ads[:limit]
 	last := ads[limit-1]
 
-	return ListAdsResult{Ads: ads, Next: &domain.AdCursor{CreatedAt: last.CreatedAt, ID: last.ID}}, nil
+	return ListAdsResult{Ads: ads, Next: &domain.AdCursor{CreatedAt: last.CreatedAt, PriceCents: last.Price, ID: last.ID}}, nil
 }

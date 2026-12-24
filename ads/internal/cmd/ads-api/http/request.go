@@ -108,21 +108,23 @@ func queryCents(q url.Values, centsKey, priceKey string) (int64, error) {
 	return 0, nil
 }
 
-// cursorPayload is the content of the opaque pagination cursor.
+// cursorPayload is the content of the opaque pagination cursor. It remembers the sort order it was made for.
 type cursorPayload struct {
-	CreatedAt time.Time `json:"t"`
-	ID        int64     `json:"id"`
+	Sort      domain.SortOrder `json:"s"`
+	CreatedAt time.Time        `json:"t"`
+	Price     int64            `json:"p"`
+	ID        int64            `json:"id"`
 }
 
 // encodeCursor turns a listing position into the opaque string handed to clients.
-func encodeCursor(c domain.AdCursor) string {
-	raw, _ := json.Marshal(cursorPayload{CreatedAt: c.CreatedAt.UTC(), ID: int64(c.ID)})
+func encodeCursor(c domain.AdCursor, sort domain.SortOrder) string {
+	raw, _ := json.Marshal(cursorPayload{Sort: sort, CreatedAt: c.CreatedAt.UTC(), Price: c.PriceCents, ID: int64(c.ID)})
 
 	return base64.RawURLEncoding.EncodeToString(raw)
 }
 
-// decodeCursor is the inverse of encodeCursor.
-func decodeCursor(s string) (domain.AdCursor, error) {
+// decodeCursor is the inverse of encodeCursor. A cursor only makes sense for the order it was made for.
+func decodeCursor(s string, sort domain.SortOrder) (domain.AdCursor, error) {
 	raw, err := base64.RawURLEncoding.DecodeString(s)
 	if err != nil {
 		return domain.AdCursor{}, fmt.Errorf("invalid cursor: %w", err)
@@ -133,5 +135,9 @@ func decodeCursor(s string) (domain.AdCursor, error) {
 		return domain.AdCursor{}, errors.New("invalid cursor")
 	}
 
-	return domain.AdCursor{CreatedAt: p.CreatedAt, ID: domain.AdID(p.ID)}, nil
+	if p.Sort != sort {
+		return domain.AdCursor{}, errors.New("cursor was made for another sort order")
+	}
+
+	return domain.AdCursor{CreatedAt: p.CreatedAt, PriceCents: p.Price, ID: domain.AdID(p.ID)}, nil
 }
