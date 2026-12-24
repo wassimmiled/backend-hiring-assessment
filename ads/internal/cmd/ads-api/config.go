@@ -37,6 +37,8 @@ type Config struct {
 	// TLSCertFile and TLSKeyFile enable HTTPS. Leave them empty behind a load balancer that terminates TLS.
 	TLSCertFile string
 	TLSKeyFile  string
+	// MetricsAddr is where Prometheus metrics are served, for example ":9090". It must not be exposed publicly. Empty disables the endpoint.
+	MetricsAddr string
 	// PurgeInterval is how often expired quota logs and import records are deleted.
 	PurgeInterval time.Duration
 	// ImportKeyRetention is how long the result of an import stays replayable through its Idempotency-Key.
@@ -63,6 +65,7 @@ func Load() Config {
 		TrustedProxies:     middleware.SplitList(os.Getenv("RATE_LIMIT_TRUSTED_PROXIES")),
 		TLSCertFile:        text("TLS_CERT_FILE", ""),
 		TLSKeyFile:         text("TLS_KEY_FILE", ""),
+		MetricsAddr:        text("METRICS_ADDR", ":9090"),
 		PurgeInterval:      duration("PURGE_INTERVAL", time.Hour),
 		ImportKeyRetention: duration("IMPORT_KEY_RETENTION", 7*24*time.Hour),
 		DeletedAdRetention: duration("DELETED_AD_RETENTION", 30*24*time.Hour),

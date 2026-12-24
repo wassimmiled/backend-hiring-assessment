@@ -74,6 +74,9 @@ func New(ctx context.Context, dsn string, opts ...Option) (*DAO, error) {
 	return &DAO{db: db}, nil
 }
 
+// DB returns the underlying connection pool, for instrumentation.
+func (d *DAO) DB() *sql.DB { return d.db }
+
 // Close releases the connection pool.
 func (d *DAO) Close() error {
 	if err := d.db.Close(); err != nil {

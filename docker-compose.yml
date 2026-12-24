@@ -13,6 +13,7 @@ services:
       SEED_DATA: "true"
     ports:
       - "8080:8080"
+      - "9090:9090" # Prometheus metrics: keep this port private outside local development
     depends_on:
       ads-database:
         condition: service_healthy

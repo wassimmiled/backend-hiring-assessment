@@ -72,10 +72,17 @@ func run() error {
 		return err
 	}
 
+	registry := newRegistry(adDAO.DB())
+	metrics := middleware.NewMetrics(registry)
+
+	go serveMetrics(ctx, cfg.MetricsAddr, registry)
+
 	handler := middleware.RequestLogger(
-		middleware.SecurityHeaders(
-			middleware.CORS(cfg.CORSAllowedOrigins)(
-				middleware.RateLimit(cfg.RateLimitRPS, cfg.RateLimitBurst, trustedProxies...)(router),
+		metrics.Middleware(
+			middleware.SecurityHeaders(
+				middleware.CORS(cfg.CORSAllowedOrigins)(
+					middleware.RateLimit(cfg.RateLimitRPS, cfg.RateLimitBurst, trustedProxies...)(router),
+				),
 			),
 		),
 	)

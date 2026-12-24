@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"testing"
 
+	"github.com/prometheus/client_golang/prometheus"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -149,4 +150,40 @@ func TestClientIP(t *testing.T) {
 
 	_, err = ParseCIDRs([]string{"not-a-network"})
 	assert.Error(t, err)
+}
+
+func TestMetrics(t *testing.T) {
+	reg := prometheus.NewRegistry()
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /ads/{adID}", func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(http.StatusNoContent) })
+	h := NewMetrics(reg).Middleware(mux)
+
+	for _, path := range []string{"/ads/1", "/ads/2", "/nowhere/at/all"} {
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, path, nil))
+	}
+
+	families, err := reg.Gather()
+	require.NoError(t, err)
+
+	counts := map[string]float64{}
+
+	for _, family := range families {
+		if family.GetName() != "http_requests_total" {
+			continue
+		}
+
+		for _, metric := range family.GetMetric() {
+			key := ""
+			for _, label := range metric.GetLabel() {
+				key += label.GetValue() + "|"
+			}
+
+			counts[key] = metric.GetCounter().GetValue()
+		}
+	}
+
+	assert.Equal(t, map[string]float64{
+		"GET|GET /ads/{adID}|204|": 2, // two different ids, one series: the cardinality stays bounded
+		"GET|unmatched|404|":       1,
+	}, counts)
 }
