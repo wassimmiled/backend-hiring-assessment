@@ -70,13 +70,11 @@ paths:
           description: Case-insensitive substring match on the ad title.
           schema:
             type: string
-          example: bike
         - name: user_id
           in: query
           description: Filter ads belonging to this owner.
           schema:
             type: string
-          example: "00000000-0000-0000-0000-000000000001"
         - name: min_price_cents
           in: query
           description: Inclusive lower bound on the price (in cents). 0 means no lower bound.
@@ -84,7 +82,6 @@ paths:
             type: integer
             format: int64
             minimum: 0
-          example: 5000
         - name: min_price
           in: query
           description: Same as min_price_cents, in euros. Cannot be combined with min_price_cents.
@@ -92,7 +89,6 @@ paths:
             type: number
             format: double
             minimum: 0
-          example: 50.0
         - name: max_price
           in: query
           description: Same as max_price_cents, in euros. Cannot be combined with max_price_cents.
@@ -100,7 +96,6 @@ paths:
             type: number
             format: double
             minimum: 0
-          example: 500.0
         - name: max_price_cents
           in: query
           description: Inclusive upper bound on the price (in cents). 0 means no upper bound.
@@ -108,7 +103,6 @@ paths:
             type: integer
             format: int64
             minimum: 0
-          example: 50000
       responses:
         "200":
           description: List of matching ads (may be empty).
@@ -188,14 +182,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              required: [ads]
-              properties:
-                ads:
-                  type: array
-                  maxItems: 1000
-                  items:
-                    $ref: "#/components/schemas/CreateAdBody"
+              $ref: "#/components/schemas/ImportAdsBody"
       responses:
         "201":
           description: Ads created (or replayed). Identifiers are in the same order as the request.
@@ -319,7 +306,10 @@ components:
       type: apiKey
       in: header
       name: Authorization
-      description: The caller's user ID. No token validation is performed — the value is used as-is as the owner identifier.
+      description: |
+        The caller's user ID, a UUID. No token validation is performed: the value is used as the owner identifier.
+
+        To try the sample data: ad 1 belongs to `00000000-0000-0000-0000-000000000002`, so use that user to update or delete it (anyone else gets a 404, on purpose). Creating ads is limited to 5 per user per 24 hours.
 
   schemas:
     Problem:
@@ -398,6 +388,10 @@ components:
 
     CreateAdBody:
       type: object
+      example:
+        title: Mountain bike
+        price: 150.0
+        photo_url: https://example.com/bike.jpg
       required: [title, photo_url]
       description: Exactly one of `price` or `price_cents` is expected. When both are sent they must agree, otherwise the request is rejected with 400.
       properties:
@@ -427,9 +421,30 @@ components:
           description: Absolute https URL.
           example: https://example.com/bike.jpg
 
+    ImportAdsBody:
+      type: object
+      required: [ads]
+      example:
+        ads:
+          - title: Mountain bike
+            price: 150.0
+            photo_url: https://example.com/bike.jpg
+          - title: Standing desk
+            price: 89.5
+            photo_url: https://example.com/desk.jpg
+      properties:
+        ads:
+          type: array
+          maxItems: 1000
+          items:
+            $ref: "#/components/schemas/CreateAdBody"
+
     UpdateAdBody:
       type: object
       minProperties: 1
+      example:
+        title: Mountain bike, like new
+        price: 99.9
       properties:
         title:
           type: string
