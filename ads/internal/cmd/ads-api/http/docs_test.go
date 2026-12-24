@@ -5,6 +5,7 @@ import (
 	"errors"
 	"net/http"
 	"net/http/httptest"
+	"regexp"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -60,4 +61,24 @@ func TestHealthAndReady(t *testing.T) {
 		defer resp2.Body.Close()
 		assert.Equal(t, http.StatusOK, resp2.StatusCode)
 	})
+}
+
+// A third-party file loaded by the documentation page must be pinned to an exact version and checked by the browser against a hash.
+func TestSwaggerUIResourcesArePinnedAndChecked(t *testing.T) {
+	rec := httptest.NewRecorder()
+
+	handlerDocs().ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/docs", nil))
+
+	page := rec.Body.String()
+
+	resources := regexp.MustCompile(`(?s)<(?:link|script)\b[^>]*?(?:href|src)="(https://[^"]+)"[^>]*>`).FindAllStringSubmatch(page, -1)
+	require.NotEmpty(t, resources, "the page loads Swagger UI from a CDN")
+
+	for _, resource := range resources {
+		url, tag := resource[1], resource[0]
+
+		assert.Regexp(t, `@\d+\.\d+\.\d+/`, url, "%s must be pinned to an exact version, not a range like @5", url)
+		assert.Regexp(t, `integrity="sha384-[A-Za-z0-9+/=]{64}"`, tag, "%s needs a Subresource Integrity hash", url)
+		assert.Contains(t, tag, `crossorigin="anonymous"`, "%s: the integrity check needs CORS", url)
+	}
 }
