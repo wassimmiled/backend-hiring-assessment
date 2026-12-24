@@ -12,7 +12,6 @@ import (
 	"time"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
-	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/problem"
 )
 
 func adIDFromURL(r *http.Request) (domain.AdID, error) {
@@ -38,18 +37,6 @@ func decodeBody(rw http.ResponseWriter, r *http.Request, target any, limit int64
 	}
 
 	return nil
-}
-
-// writeDecodeError answers 413 when the body was too large and 400 when it was malformed.
-func writeDecodeError(rw http.ResponseWriter, err error) {
-	var tooLarge *http.MaxBytesError
-	if errors.As(err, &tooLarge) {
-		problem.Write(rw, http.StatusRequestEntityTooLarge, "payload_too_large", "the request body is too large")
-
-		return
-	}
-
-	problem.Write(rw, http.StatusBadRequest, "invalid_body", "the request body is not valid JSON or contains unknown fields")
 }
 
 // errInvalidPrice is returned when a price cannot be turned into a non-negative amount of cents.

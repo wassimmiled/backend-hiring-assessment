@@ -2,10 +2,7 @@ package http
 
 import (
 	"encoding/json"
-	"errors"
-	"math"
 	"net/http"
-	"strings"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
@@ -29,50 +26,32 @@ type createAdResponse struct {
 func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 	return func(rw http.ResponseWriter, r *http.Request) {
 		var body createAdBody
-		if err := decodeBody(rw, r, &body, maxBodyBytes); err != nil {
-			writeDecodeError(rw, err)
+		if err := readBody(rw, r, &body, maxBodyBytes); err != nil {
+			writeError(rw, err)
 			return
 		}
 
-		priceCents, err := resolveCents(body.PriceCents, body.Price)
+		ad, err := checkAd(body)
 		if err != nil {
-			problem.Write(rw, http.StatusBadRequest, "invalid_price", err.Error())
+			writeError(rw, err)
 			return
 		}
 
-		if err := validateAd(body.Title, body.PhotoURL, priceCents); err != nil {
-			problem.Write(rw, http.StatusBadRequest, "invalid_ad", err.Error())
-			return
-		}
-
-		key := r.Header.Get(idempotencyKeyHeader)
-		if len(key) > maxIdempotencyKeyLength {
+		key, ok := idempotencyKey(r)
+		if !ok {
 			problem.Write(rw, http.StatusBadRequest, "invalid_idempotency_key", "the Idempotency-Key must be at most 255 characters")
 			return
 		}
 
 		adID, err := createAd(r.Context(), usecase.CreateAdRequest{
 			IdempotencyKey: key,
-			Title:          strings.TrimSpace(body.Title),
-			PriceCents:     priceCents,
-			PhotoURL:       body.PhotoURL,
+			Title:          ad.title,
+			PriceCents:     ad.priceCents,
+			PhotoURL:       ad.photoURL,
 			OwnerID:        middleware.UserIDFromRequest(r),
 		})
 		if err != nil {
-			var quotaErr usecase.QuotaExceededError
-			if errors.As(err, &quotaErr) {
-				problem.WriteRetry(rw, http.StatusTooManyRequests, "quota_exceeded",
-					"you can publish at most 5 ads per 24 hours", int(math.Ceil(quotaErr.RetryAfter.Seconds())))
-
-				return
-			}
-
-			if errors.Is(err, usecase.ErrIdempotencyKeyReused) {
-				problem.Write(rw, http.StatusUnprocessableEntity, "idempotency_key_reused", "this Idempotency-Key was already used with a different ad")
-				return
-			}
-
-			problem.Write(rw, http.StatusInternalServerError, "internal_error", "unexpected error")
+			writeError(rw, err)
 			return
 		}
 
