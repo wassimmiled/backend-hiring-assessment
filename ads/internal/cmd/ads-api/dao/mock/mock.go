@@ -86,6 +86,15 @@ func (m *Mock) SaveImportBatch(ctx context.Context, owner domain.UserID, key str
 	return m.Called(ctx, owner, key, batch).Error(0)
 }
 
+// UpdateAd returns the ad and the error set on the mock.
+func (m *Mock) UpdateAd(ctx context.Context, id domain.AdID, owner domain.UserID, req adsdao.UpdateAdRequest) (domain.Ad, error) {
+	args := m.Called(ctx, id, owner, req)
+
+	ad, _ := args.Get(0).(domain.Ad)
+
+	return ad, args.Error(1)
+}
+
 // DeleteAd returns the error set on the mock.
 func (m *Mock) DeleteAd(ctx context.Context, id domain.AdID, owner domain.UserID) error {
 	return m.Called(ctx, id, owner).Error(0)

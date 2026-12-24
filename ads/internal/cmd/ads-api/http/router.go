@@ -16,6 +16,7 @@ type Usecases struct {
 	CreateAd  usecase.CreateAdFunc
 	ImportAds usecase.ImportAdsFunc
 	DeleteAd  usecase.DeleteAdFunc
+	UpdateAd  usecase.UpdateAdFunc
 	// Ready reports whether the service can serve traffic, typically by checking its dependencies. A nil Ready always succeeds.
 	Ready func(ctx context.Context) error
 }
@@ -27,6 +28,7 @@ func NewRouter(usecases Usecases) http.Handler {
 	mux.Handle("GET /ads", handlerListAds(usecases.ListAds))
 	mux.Handle("GET /ads/{adID}", handlerGetAd(usecases.GetAd))
 	mux.Handle("POST /ads", middleware.RequireAuth(handlerCreateAd(usecases.CreateAd)))
+	mux.Handle("PATCH /ads/{adID}", middleware.RequireAuth(handlerUpdateAd(usecases.UpdateAd)))
 	mux.Handle("DELETE /ads/{adID}", middleware.RequireAuth(handlerDeleteAd(usecases.DeleteAd)))
 	mux.Handle("POST /ads/import", middleware.RequireAuth(handlerImportAds(usecases.ImportAds)))
 

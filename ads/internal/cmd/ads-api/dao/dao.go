@@ -25,6 +25,8 @@ type Store interface {
 	GetImportBatch(ctx context.Context, owner domain.UserID, key string) (ImportBatch, error)
 	// SaveImportBatch records the result of a bulk import. It returns ErrImportExists when the key was already used by owner, including by a concurrent transaction.
 	SaveImportBatch(ctx context.Context, owner domain.UserID, key string, batch ImportBatch) error
+	// UpdateAd changes the given fields of an ad owned by owner and returns the ad as updated, or returns ErrNotFound when no such ad exists. An ad belonging to someone else is reported as not found.
+	UpdateAd(ctx context.Context, id domain.AdID, owner domain.UserID, req UpdateAdRequest) (domain.Ad, error)
 	// DeleteAd removes an ad owned by owner, or returns ErrNotFound when no such ad exists. An ad belonging to someone else is reported as not found.
 	DeleteAd(ctx context.Context, id domain.AdID, owner domain.UserID) error
 }
@@ -55,6 +57,13 @@ type SearchAdsRequest struct {
 	Limit int
 	// After, when set, returns only the ads listed after this position.
 	After *domain.AdCursor
+}
+
+// UpdateAdRequest carries the fields to change: nil fields are left as they are.
+type UpdateAdRequest struct {
+	Title      *string
+	PriceCents *int64
+	PhotoURL   *string
 }
 
 // ImportBatch is the recorded result of a bulk import.

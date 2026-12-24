@@ -61,6 +61,7 @@ func run() error {
 		Ready:     adDAO.Ping,
 		CreateAd:  usecase.NewCreateAdFunc(adDAO),
 		ImportAds: usecase.NewImportAdsFunc(adDAO),
+		UpdateAd:  usecase.NewUpdateAdFunc(adDAO),
 		DeleteAd:  usecase.NewDeleteAdFunc(adDAO),
 		GetAd:     usecase.NewGetAdByIDFunc(adDAO, userClient),
 		ListAds:   usecase.NewListAdsFunc(adDAO),

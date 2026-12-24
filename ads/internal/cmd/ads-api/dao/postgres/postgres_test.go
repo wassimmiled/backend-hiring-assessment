@@ -421,3 +421,31 @@ func TestPurgeOldRecords(t *testing.T) {
 	require.NoError(t, dao.PurgeOldRecords(context.Background(), before, before, before))
 	require.NoError(t, mock.ExpectationsWereMet())
 }
+
+func TestUpdateAd(t *testing.T) {
+	ctx := context.Background()
+	createdAt := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
+	title := "new title"
+
+	t.Run("returns the updated ad", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectQuery("UPDATE ads").
+			WithArgs(int64(7), "user-1", &title, nil, nil).
+			WillReturnRows(sqlmock.NewRows(adCols).AddRow(int64(7), title, int64(100), "https://example.com/a.jpg", "user-1", createdAt))
+
+		got, err := dao.UpdateAd(ctx, 7, "user-1", adsdao.UpdateAdRequest{Title: &title})
+
+		require.NoError(t, err)
+		assert.Equal(t, title, got.Title)
+		require.NoError(t, mock.ExpectationsWereMet())
+	})
+
+	t.Run("returns ErrNotFound when the ad does not exist or is not owned", func(t *testing.T) {
+		dao, mock := newMockDAO(t)
+		mock.ExpectQuery("UPDATE ads").WillReturnRows(sqlmock.NewRows(adCols))
+
+		_, err := dao.UpdateAd(ctx, 7, "user-2", adsdao.UpdateAdRequest{Title: &title})
+
+		assert.ErrorIs(t, err, adsdao.ErrNotFound)
+	})
+}

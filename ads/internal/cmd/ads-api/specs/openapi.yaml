@@ -228,6 +228,45 @@ paths:
         "500":
           description: Unexpected server error.
 
+    patch:
+      summary: Update an ad
+      description: Partial update, only the fields that are sent change. Only the owner can update an ad. Send `price` (euros) or the deprecated `price_cents`, not both with different values.
+      operationId: updateAd
+      tags: [ads]
+      security:
+        - userID: []
+      parameters:
+        - name: adID
+          in: path
+          required: true
+          schema:
+            type: integer
+            format: int64
+          example: 1
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateAdBody"
+      responses:
+        "200":
+          description: The ad as updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Ad"
+        "400":
+          description: Malformed body, no field to update, or an invalid field (same rules as POST /ads).
+        "401":
+          description: Missing Authorization header, or not a valid user ID (UUID).
+        "404":
+          description: No ad with this ID exists for the caller. An ad owned by someone else is reported the same way, so that ads cannot be probed.
+        "413":
+          description: Request body larger than 1 MiB.
+        "500":
+          description: Unexpected server error.
+
     delete:
       summary: Delete an ad
       operationId: deleteAd
@@ -367,6 +406,31 @@ components:
           pattern: "^https://"
           description: Absolute https URL.
           example: https://example.com/bike.jpg
+
+    UpdateAdBody:
+      type: object
+      minProperties: 1
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        price:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 100000000
+          description: Price in euros, rounded to the nearest cent.
+        price_cents:
+          type: integer
+          format: int64
+          deprecated: true
+          description: Price in euro cents. Deprecated, use `price`.
+        photo_url:
+          type: string
+          format: uri
+          maxLength: 2048
+          pattern: "^https://"
 
     CreateAdResponse:
       type: object

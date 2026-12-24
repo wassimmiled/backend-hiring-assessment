@@ -1,0 +1,41 @@
+package specs
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+	"go.yaml.in/yaml/v3"
+)
+
+func TestOpenAPIIsValidAndComplete(t *testing.T) {
+	var doc struct {
+		OpenAPI    string                    `yaml:"openapi"`
+		Paths      map[string]map[string]any `yaml:"paths"`
+		Components struct {
+			Schemas map[string]any `yaml:"schemas"`
+		} `yaml:"components"`
+	}
+	require.NoError(t, yaml.Unmarshal(OpenAPI, &doc), "the spec must be valid YAML")
+	assert.True(t, strings.HasPrefix(doc.OpenAPI, "3."))
+
+	// Every route the API serves must be documented.
+	for path, methods := range map[string][]string{
+		"/health":     {"get"},
+		"/ready":      {"get"},
+		"/ads":        {"get", "post"},
+		"/ads/import": {"post"},
+		"/ads/{adID}": {"get", "patch", "delete"},
+	} {
+		for _, method := range methods {
+			assert.Contains(t, doc.Paths[path], method, "%s %s is not documented", strings.ToUpper(method), path)
+		}
+	}
+
+	// Every $ref must point to an existing schema.
+	for _, match := range regexp.MustCompile(`#/components/schemas/(\w+)`).FindAllStringSubmatch(string(OpenAPI), -1) {
+		assert.Contains(t, doc.Components.Schemas, match[1], "dangling $ref %s", match[0])
+	}
+}

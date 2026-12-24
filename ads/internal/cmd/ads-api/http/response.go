@@ -48,3 +48,7 @@ func etagMatches(header, etag string) bool {
 
 	return false
 }
+
+func jsonEncode(rw http.ResponseWriter, v any) error {
+	return json.NewEncoder(rw).Encode(v)
+}

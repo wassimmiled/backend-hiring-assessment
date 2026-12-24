@@ -215,6 +215,25 @@ func (d *DAO) CreateAd(ctx context.Context, req adsdao.CreateAdRequest) (domain.
 	return id, nil
 }
 
+// UpdateAd changes the given fields of an ad owned by owner and returns it, or returns dao.ErrNotFound.
+func (d *DAO) UpdateAd(ctx context.Context, id domain.AdID, owner domain.UserID, req adsdao.UpdateAdRequest) (domain.Ad, error) {
+	const query = `
+		UPDATE ads
+		SET title       = COALESCE($3::text, title),
+		    price_cents = COALESCE($4::bigint, price_cents),
+		    photo_url   = COALESCE($5::text, photo_url),
+		    updated_at  = now()
+		WHERE id = $1 AND user_id = $2::uuid AND deleted_at IS NULL
+		RETURNING ` + adColumns
+
+	ad, err := scanAd(d.runner().QueryRowContext(ctx, query, int64(id), string(owner), req.Title, req.PriceCents, req.PhotoURL))
+	if err != nil {
+		return domain.Ad{}, fmt.Errorf("unable to update ad: %w", err)
+	}
+
+	return ad, nil
+}
+
 // DeleteAd hides an ad owned by owner (soft delete), or returns dao.ErrNotFound.
 func (d *DAO) DeleteAd(ctx context.Context, id domain.AdID, owner domain.UserID) error {
 	const query = `UPDATE ads SET deleted_at = now(), updated_at = now() WHERE id = $1 AND user_id = $2::uuid AND deleted_at IS NULL`
