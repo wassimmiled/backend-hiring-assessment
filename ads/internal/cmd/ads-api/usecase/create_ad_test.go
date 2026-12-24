@@ -113,4 +113,69 @@ func TestCreateAd(t *testing.T) {
 
 		assert.ErrorIs(t, err, dbErr)
 	})
+
+	t.Run("records the creation under the idempotency key", func(t *testing.T) {
+		m := mockdao.New(t)
+		keyed := ucReq
+		keyed.IdempotencyKey = "k1"
+		expectQuotaCheck(m, nil)
+		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "ad:k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound)
+		m.On("CreateAd", ctx, daoReq).Return(domain.AdID(7), nil)
+		m.On("RecordPublication", ctx, domain.UserID("user-1")).Return(nil)
+		m.On("SaveImportBatch", ctx, domain.UserID("user-1"), "ad:k1", mock.MatchedBy(func(b adsdao.ImportBatch) bool {
+			return b.RequestHash != "" && len(b.AdIDs) == 1 && b.AdIDs[0] == 7
+		})).Return(nil)
+		m.On("Commit").Return(nil)
+
+		got, err := usecase.NewCreateAdFunc(m)(ctx, keyed)
+
+		require.NoError(t, err)
+		assert.Equal(t, domain.AdID(7), got)
+	})
+
+	t.Run("replays the first result without creating another ad nor using quota", func(t *testing.T) {
+		keyed := ucReq
+		keyed.IdempotencyKey = "k1"
+
+		// First call, to learn the fingerprint the usecase stores for this ad.
+		first := mockdao.New(t)
+		var saved adsdao.ImportBatch
+		expectQuotaCheck(first, nil)
+		first.On("GetImportBatch", ctx, domain.UserID("user-1"), "ad:k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound)
+		first.On("CreateAd", ctx, daoReq).Return(domain.AdID(7), nil)
+		first.On("RecordPublication", ctx, domain.UserID("user-1")).Return(nil)
+		first.On("SaveImportBatch", ctx, domain.UserID("user-1"), "ad:k1", mock.Anything).
+			Run(func(args mock.Arguments) { saved = args.Get(3).(adsdao.ImportBatch) }).Return(nil)
+		first.On("Commit").Return(nil)
+		_, err := usecase.NewCreateAdFunc(first)(ctx, keyed)
+		require.NoError(t, err)
+
+		m := mockdao.New(t)
+		m.On("Begin", ctx).Return(nil)
+		m.On("Rollback").Return(nil)
+		m.On("LockPublications", ctx, domain.UserID("user-1")).Return(nil)
+		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "ad:k1").Return(saved, nil)
+
+		got, err := usecase.NewCreateAdFunc(m)(ctx, keyed)
+
+		require.NoError(t, err)
+		assert.Equal(t, domain.AdID(7), got)
+		m.AssertNotCalled(t, "CreateAd", mock.Anything, mock.Anything)
+		m.AssertNotCalled(t, "ListPublications", mock.Anything, mock.Anything, mock.Anything)
+	})
+
+	t.Run("rejects a key reused for another ad", func(t *testing.T) {
+		m := mockdao.New(t)
+		keyed := ucReq
+		keyed.IdempotencyKey = "k1"
+		m.On("Begin", ctx).Return(nil)
+		m.On("Rollback").Return(nil)
+		m.On("LockPublications", ctx, domain.UserID("user-1")).Return(nil)
+		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "ad:k1").
+			Return(adsdao.ImportBatch{RequestHash: "another ad", AdIDs: []domain.AdID{3}}, nil)
+
+		_, err := usecase.NewCreateAdFunc(m)(ctx, keyed)
+
+		assert.ErrorIs(t, err, usecase.ErrIdempotencyKeyReused)
+	})
 }

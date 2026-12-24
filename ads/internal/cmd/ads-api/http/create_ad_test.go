@@ -164,6 +164,29 @@ func TestHandlerCreateAd(t *testing.T) {
 		assert.Equal(t, http.StatusRequestEntityTooLarge, resp.StatusCode)
 	})
 
+	t.Run("forwards the Idempotency-Key and maps its reuse to 422", func(t *testing.T) {
+		var key string
+		srv := newCreateAdServer(func(_ context.Context, req usecase.CreateAdRequest) (domain.AdID, error) {
+			key = req.IdempotencyKey
+			return 0, usecase.ErrIdempotencyKeyReused
+		})
+		defer srv.Close()
+
+		b, err := json.Marshal(validBody)
+		require.NoError(t, err)
+		req, err := http.NewRequest(http.MethodPost, srv.URL+"/ads", bytes.NewReader(b))
+		require.NoError(t, err)
+		req.Header.Set("Authorization", "00000000-0000-0000-0000-000000000001")
+		req.Header.Set("Idempotency-Key", "abc")
+
+		resp, err := http.DefaultClient.Do(req)
+		require.NoError(t, err)
+		defer resp.Body.Close()
+
+		assert.Equal(t, "abc", key)
+		assert.Equal(t, http.StatusUnprocessableEntity, resp.StatusCode)
+	})
+
 	t.Run("returns 401 when Authorization header is missing", func(t *testing.T) {
 		srv := newCreateAdServer(func(_ context.Context, _ usecase.CreateAdRequest) (domain.AdID, error) {
 			t.Fatal("usecase should not be called")

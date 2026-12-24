@@ -112,10 +112,19 @@ paths:
 
     post:
       summary: Create an ad
+      description: |
+        Send an `Idempotency-Key` header to retry safely after a timeout: the same key with the same ad returns the id of the ad created the first time, without creating another one nor using more of the quota.
       operationId: createAd
       tags: [ads]
       security:
         - userID: []
+      parameters:
+        - name: Idempotency-Key
+          in: header
+          required: false
+          schema:
+            type: string
+            maxLength: 255
       requestBody:
         required: true
         content:
@@ -135,6 +144,8 @@ paths:
           description: Missing Authorization header, or not a valid user ID (UUID).
         "413":
           description: Request body larger than 1 MiB.
+        "422":
+          description: Idempotency-Key already used for a different ad.
         "429":
           description: The user already published 5 ads during the last 24 hours (bulk imports do not count). The Retry-After header gives the number of seconds before the next ad can be published.
           headers:

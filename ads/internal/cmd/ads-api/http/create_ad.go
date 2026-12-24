@@ -45,11 +45,18 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 			return
 		}
 
+		key := r.Header.Get(idempotencyKeyHeader)
+		if len(key) > maxIdempotencyKeyLength {
+			problem.Write(rw, http.StatusBadRequest, "invalid_idempotency_key", "the Idempotency-Key must be at most 255 characters")
+			return
+		}
+
 		adID, err := createAd(r.Context(), usecase.CreateAdRequest{
-			Title:      strings.TrimSpace(body.Title),
-			PriceCents: priceCents,
-			PhotoURL:   body.PhotoURL,
-			OwnerID:    middleware.UserIDFromRequest(r),
+			IdempotencyKey: key,
+			Title:          strings.TrimSpace(body.Title),
+			PriceCents:     priceCents,
+			PhotoURL:       body.PhotoURL,
+			OwnerID:        middleware.UserIDFromRequest(r),
 		})
 		if err != nil {
 			var quotaErr usecase.QuotaExceededError
@@ -57,6 +64,11 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 				problem.WriteRetry(rw, http.StatusTooManyRequests, "quota_exceeded",
 					"you can publish at most 5 ads per 24 hours", int(math.Ceil(quotaErr.RetryAfter.Seconds())))
 
+				return
+			}
+
+			if errors.Is(err, usecase.ErrIdempotencyKeyReused) {
+				problem.Write(rw, http.StatusUnprocessableEntity, "idempotency_key_reused", "this Idempotency-Key was already used with a different ad")
 				return
 			}
 

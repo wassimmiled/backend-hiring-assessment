@@ -61,9 +61,9 @@ func TestImportAds(t *testing.T) {
 
 	t.Run("records the batch when an idempotency key is given", func(t *testing.T) {
 		m := mockdao.New(t)
-		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound)
+		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "import:k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound)
 		expectCreates(m)
-		m.On("SaveImportBatch", ctx, domain.UserID("user-1"), "k1", mock.MatchedBy(func(b adsdao.ImportBatch) bool {
+		m.On("SaveImportBatch", ctx, domain.UserID("user-1"), "import:k1", mock.MatchedBy(func(b adsdao.ImportBatch) bool {
 			return b.RequestHash != "" && len(b.AdIDs) == 2
 		})).Return(nil)
 		m.On("Commit").Return(nil)
@@ -78,9 +78,9 @@ func TestImportAds(t *testing.T) {
 	t.Run("replays the first result without creating anything", func(t *testing.T) {
 		first := mockdao.New(t)
 		var saved adsdao.ImportBatch
-		first.On("GetImportBatch", ctx, domain.UserID("user-1"), "k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound)
+		first.On("GetImportBatch", ctx, domain.UserID("user-1"), "import:k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound)
 		expectCreates(first)
-		first.On("SaveImportBatch", ctx, domain.UserID("user-1"), "k1", mock.Anything).
+		first.On("SaveImportBatch", ctx, domain.UserID("user-1"), "import:k1", mock.Anything).
 			Run(func(args mock.Arguments) { saved = args.Get(3).(adsdao.ImportBatch) }).Return(nil)
 		first.On("Commit").Return(nil)
 		first.On("Rollback").Return(nil)
@@ -88,7 +88,7 @@ func TestImportAds(t *testing.T) {
 		require.NoError(t, err)
 
 		replay := mockdao.New(t)
-		replay.On("GetImportBatch", ctx, domain.UserID("user-1"), "k1").Return(saved, nil)
+		replay.On("GetImportBatch", ctx, domain.UserID("user-1"), "import:k1").Return(saved, nil)
 
 		got, err := usecase.NewImportAdsFunc(replay)(ctx, keyed)
 
@@ -99,7 +99,7 @@ func TestImportAds(t *testing.T) {
 
 	t.Run("rejects a key reused with another payload", func(t *testing.T) {
 		m := mockdao.New(t)
-		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "k1").
+		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "import:k1").
 			Return(adsdao.ImportBatch{RequestHash: "something else", AdIDs: []domain.AdID{1}}, nil)
 
 		_, err := usecase.NewImportAdsFunc(m)(ctx, keyed)
@@ -111,9 +111,9 @@ func TestImportAds(t *testing.T) {
 		// Learn the fingerprint the usecase computes for this payload.
 		probe := mockdao.New(t)
 		var saved adsdao.ImportBatch
-		probe.On("GetImportBatch", ctx, domain.UserID("user-1"), "k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound)
+		probe.On("GetImportBatch", ctx, domain.UserID("user-1"), "import:k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound)
 		expectCreates(probe)
-		probe.On("SaveImportBatch", ctx, domain.UserID("user-1"), "k1", mock.Anything).
+		probe.On("SaveImportBatch", ctx, domain.UserID("user-1"), "import:k1", mock.Anything).
 			Run(func(args mock.Arguments) { saved = args.Get(3).(adsdao.ImportBatch) }).Return(nil)
 		probe.On("Commit").Return(nil)
 		probe.On("Rollback").Return(nil)
@@ -123,11 +123,11 @@ func TestImportAds(t *testing.T) {
 		saved.AdIDs = []domain.AdID{20, 21}
 
 		m := mockdao.New(t)
-		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound).Once()
+		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "import:k1").Return(adsdao.ImportBatch{}, adsdao.ErrNotFound).Once()
 		expectCreates(m)
-		m.On("SaveImportBatch", ctx, domain.UserID("user-1"), "k1", mock.Anything).Return(adsdao.ErrImportExists)
+		m.On("SaveImportBatch", ctx, domain.UserID("user-1"), "import:k1", mock.Anything).Return(adsdao.ErrImportExists)
 		m.On("Rollback").Return(nil)
-		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "k1").Return(saved, nil).Once()
+		m.On("GetImportBatch", ctx, domain.UserID("user-1"), "import:k1").Return(saved, nil).Once()
 
 		got, err := usecase.NewImportAdsFunc(m)(ctx, keyed)
 

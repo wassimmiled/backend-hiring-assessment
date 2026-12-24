@@ -69,7 +69,7 @@ func (uc importAds) importAds(ctx context.Context, req ImportAdsRequest) ([]doma
 
 // replay returns the result of the import previously recorded under the request's key, or dao.ErrNotFound.
 func (uc importAds) replay(ctx context.Context, req ImportAdsRequest, hash string) ([]domain.AdID, error) {
-	batch, err := uc.adDAO.GetImportBatch(ctx, req.OwnerID, req.IdempotencyKey)
+	batch, err := uc.adDAO.GetImportBatch(ctx, req.OwnerID, importKeyPrefix+req.IdempotencyKey)
 	if err != nil {
 		return nil, fmt.Errorf("unable to get import batch: %w", err)
 	}
@@ -107,7 +107,7 @@ func (uc importAds) insert(ctx context.Context, req ImportAdsRequest, hash strin
 
 	if req.IdempotencyKey != "" {
 		batch := adsdao.ImportBatch{RequestHash: hash, AdIDs: ids}
-		if err := tx.SaveImportBatch(ctx, req.OwnerID, req.IdempotencyKey, batch); err != nil {
+		if err := tx.SaveImportBatch(ctx, req.OwnerID, importKeyPrefix+req.IdempotencyKey, batch); err != nil {
 			return nil, fmt.Errorf("unable to record import: %w", err)
 		}
 	}
