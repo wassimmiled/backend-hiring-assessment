@@ -100,3 +100,24 @@ func (s slowClient) GetUserByID(context.Context, model.UserID) (usersclient.User
 
 	return s.user, nil
 }
+
+func TestTheCacheStaysBounded(t *testing.T) {
+	m := mockusers.New(t)
+	m.On("GetUserByID", mock.Anything, usersclient.User{}.UserID).Maybe()
+
+	c := New(stubClient{}, time.Minute)
+	for i := range maxEntries {
+		c.entries[model.UserID(string(rune('a'+i%26))+time.Duration(i).String())] = entry{expiresAt: time.Now().Add(time.Hour)}
+	}
+
+	_, err := c.GetUserByID(context.Background(), "someone-new")
+
+	require.NoError(t, err)
+	assert.Len(t, c.entries, 1, "a full cache is emptied rather than allowed to grow")
+}
+
+type stubClient struct{ usersclient.UserClient }
+
+func (stubClient) GetUserByID(context.Context, model.UserID) (usersclient.User, error) {
+	return usersclient.User{Nickname: "x"}, nil
+}

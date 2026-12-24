@@ -116,6 +116,7 @@ All settings are environment variables (defaults in `ads/internal/cmd/ads-api/co
 ```bash
 make test               # unit tests
 make race               # unit tests with the race detector
+make cover              # fails below 85% statement coverage (unit tests only; ~95% today)
 make test-integration   # tests against a real PostgreSQL (starts and stops one)
 make lint               # golangci-lint
 make vuln               # govulncheck

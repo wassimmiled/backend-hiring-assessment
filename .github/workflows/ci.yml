@@ -30,6 +30,8 @@ jobs:
           check-latest: true
       - name: Unit tests (race detector)
         run: go test -race -count=1 ./...
+      - name: Coverage gate (85% of the statements, unit tests only)
+        run: ./scripts/coverage.sh
       - name: Integration tests (real PostgreSQL)
         env:
           TEST_DATABASE_URL: postgres://ads:ads@localhost:5432/ads?sslmode=disable

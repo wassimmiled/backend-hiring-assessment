@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"testing"
 	"time"
 
@@ -42,4 +43,35 @@ func TestRunPurge(t *testing.T) {
 	case <-time.After(2 * time.Second):
 		t.Fatal("the purge did not stop with its context")
 	}
+}
+
+type failingPurger struct{ calls chan struct{} }
+
+func (f failingPurger) PurgeOldRecords(context.Context, time.Time, time.Time, time.Time) error {
+	f.calls <- struct{}{}
+
+	return errors.New("db down")
+}
+
+func TestRunPurgeKeepsGoingAfterAFailure(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+
+	p := failingPurger{calls: make(chan struct{}, 10)}
+
+	go runPurge(ctx, p, 10*time.Millisecond, time.Hour, time.Hour, time.Hour)
+
+	for range 2 {
+		select {
+		case <-p.calls:
+		case <-time.After(2 * time.Second):
+			t.Fatal("a failed purge must not stop the job")
+		}
+	}
+}
+
+func TestRunFailsFastWhenTheDatabaseIsUnreachable(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://ads:ads@127.0.0.1:1/ads?sslmode=disable&connect_timeout=1")
+
+	assert.ErrorContains(t, run(), "unable to reach database")
 }

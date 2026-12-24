@@ -3,7 +3,7 @@ GO_IMAGE   ?= golang:1.26
 LINT_IMAGE ?= golangci/golangci-lint:latest
 DOCKER_RUN  = docker run --rm -v "$(CURDIR)":/app -v gocache:/go -w /app
 
-.PHONY: help test race lint vuln fmt up down test-integration loadtest
+.PHONY: help test race cover lint vuln fmt up down test-integration loadtest
 
 help: ## List the targets
 	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-18s %s\n", $$1, $$2}'
@@ -13,6 +13,9 @@ test: ## Run the unit tests
 
 race: ## Run the unit tests with the race detector
 	$(DOCKER_RUN) $(GO_IMAGE) go test -race -count=1 ./...
+
+cover: ## Check that the unit tests cover at least 85% of the statements
+	$(DOCKER_RUN) $(GO_IMAGE) ./scripts/coverage.sh
 
 lint: ## Run golangci-lint
 	$(DOCKER_RUN) -v golangci-cache:/root/.cache $(LINT_IMAGE) golangci-lint run --build-tags integration ./...

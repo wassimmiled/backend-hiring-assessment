@@ -81,6 +81,11 @@ type visitor struct {
 //
 // The client is identified by the TCP peer address. Behind a load balancer every client would look alike, so when the peer is one of trustedProxies the client is read from X-Forwarded-For instead (the closest entry that is not itself a trusted proxy). From anyone else the header is ignored, as any caller can forge it.
 func RateLimit(rps float64, burst int, trustedProxies ...*net.IPNet) func(http.Handler) http.Handler {
+	return rateLimit(rps, burst, time.Now, trustedProxies)
+}
+
+// rateLimit is RateLimit with an injectable clock.
+func rateLimit(rps float64, burst int, clock func() time.Time, trustedProxies []*net.IPNet) func(http.Handler) http.Handler {
 	if rps <= 0 {
 		return func(next http.Handler) http.Handler { return next }
 	}
@@ -88,14 +93,14 @@ func RateLimit(rps float64, burst int, trustedProxies ...*net.IPNet) func(http.H
 	var (
 		mu        sync.Mutex
 		visitors  = make(map[string]*visitor)
-		lastSweep = time.Now()
+		lastSweep = clock()
 	)
 
 	allow := func(ip string) bool {
 		mu.Lock()
 		defer mu.Unlock()
 
-		now := time.Now()
+		now := clock()
 		if now.Sub(lastSweep) > time.Minute {
 			for key, v := range visitors {
 				if now.Sub(v.lastSeen) > 10*time.Minute {

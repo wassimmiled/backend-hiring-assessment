@@ -16,6 +16,7 @@ Go is not installed locally: everything runs in a container (`make help` lists t
 docker compose up -d --build         # postgres + users-api + ads-api on :8080 (docs on /docs, metrics on :9090)
 make test                            # unit tests            (make race: with the race detector)
 make test-integration                # real PostgreSQL, build tag `integration`, needs TEST_DATABASE_URL
+make cover                           # coverage gate: unit tests must cover at least 85% (scripts/coverage.sh)
 make lint                            # golangci-lint (config in .golangci.yml); `make vuln` runs govulncheck
 docker run --rm -v "$PWD":/app -v gocache:/go -w /app golang:1.26 go test ./ads/internal/cmd/ads-api/usecase -run TestCreateAd   # one package / test
 ```
