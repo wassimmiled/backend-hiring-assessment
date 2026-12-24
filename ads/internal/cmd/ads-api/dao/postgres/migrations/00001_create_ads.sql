@@ -1,3 +1,4 @@
+-- +goose Up
 CREATE TABLE ads (
     id          BIGSERIAL   PRIMARY KEY,
     title       TEXT        NOT NULL,
@@ -6,3 +7,6 @@ CREATE TABLE ads (
     user_id     UUID        NOT NULL,
     created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- +goose Down
+DROP TABLE ads;

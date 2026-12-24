@@ -15,6 +15,10 @@ type Config struct {
 	// DBMaxOpenConns and DBMaxIdleConns size the database connection pool.
 	DBMaxOpenConns int
 	DBMaxIdleConns int
+	// MigrateOnStart applies the pending schema migrations when the API starts.
+	MigrateOnStart bool
+	// SeedData loads sample ads into an empty database. For local development only.
+	SeedData bool
 	// IdentityURL is the base URL of the identity service.
 	IdentityURL string
 	// IdentityTimeout bounds every call to the identity service.
@@ -35,6 +39,8 @@ func Load() Config {
 	return Config{
 		HTTPAddr:           text("HTTP_ADDR", ":8080"),
 		DatabaseURL:        text("DATABASE_URL", "postgres://ads:ads@localhost:5432/ads?sslmode=disable"),
+		MigrateOnStart:     boolean("MIGRATE_ON_START", true),
+		SeedData:           boolean("SEED_DATA", false),
 		DBMaxOpenConns:     integer("DB_MAX_OPEN_CONNS", 10),
 		DBMaxIdleConns:     integer("DB_MAX_IDLE_CONNS", 5),
 		IdentityURL:        text("IDENTITY_URL", "http://localhost:8081"),
@@ -66,6 +72,15 @@ func duration(name string, fallback time.Duration) time.Duration {
 
 func integer(name string, fallback int) int {
 	value, err := strconv.Atoi(os.Getenv(name))
+	if err != nil {
+		return fallback
+	}
+
+	return value
+}
+
+func boolean(name string, fallback bool) bool {
+	value, err := strconv.ParseBool(os.Getenv(name))
 	if err != nil {
 		return fallback
 	}

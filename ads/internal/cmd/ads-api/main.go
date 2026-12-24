@@ -40,6 +40,18 @@ func run() error {
 		cfg.UserCacheTTL,
 	)
 
+	if cfg.MigrateOnStart {
+		if err := adDAO.Migrate(ctx); err != nil {
+			return err
+		}
+	}
+
+	if cfg.SeedData {
+		if err := adDAO.Seed(ctx); err != nil {
+			return err
+		}
+	}
+
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 

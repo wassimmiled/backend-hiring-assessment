@@ -8,6 +8,9 @@ services:
       DATABASE_URL: postgres://ads:ads@ads-database:5432/ads?sslmode=disable
       IDENTITY_URL: http://users-api:8081
       RATE_LIMIT_RPS: "50"
+      # Local development: create the schema and load the sample ads on start.
+      MIGRATE_ON_START: "true"
+      SEED_DATA: "true"
     ports:
       - "8080:8080"
     depends_on:
@@ -29,8 +32,6 @@ services:
       POSTGRES_DB: ads
     ports:
       - "5432:5432"
-    volumes:
-      - ./ads/internal/cmd/ads-api/dao/postgres/migrations:/docker-entrypoint-initdb.d:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ads -d ads"]
       interval: 2s
