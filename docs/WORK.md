@@ -86,11 +86,11 @@ The six commits are the first version of each task. Later commits refined them (
 
 | Area | What was done |
 |---|---|
-| **Security** | user ids must be UUIDs (`401` instead of a `500` from the database), field validation (https photo URL, title length, price bounds), request size limits, ads of others cannot be probed, `LIKE` wildcards escaped, security headers, per-IP rate limit (trusted-proxy aware), CORS allow-list, optional TLS, server timeouts, minimal non-root image kept free of known vulnerabilities |
+| **Security** | user ids must be UUIDs (`401` instead of a `500` from the database), field validation (https photo URL, title length, price bounds), request size limits, ads of others cannot be probed, `LIKE` wildcards escaped, security headers, per-IP rate limit (trusted-proxy aware), CORS allow-list, optional TLS, server timeouts, minimal non-root image kept free of known vulnerabilities, the documentation page pinned to an exact Swagger UI version and checked with Subresource Integrity, the database, the metrics and the users service published on the loopback only in the compose file, a `.gitignore` that keeps secrets and build output out of the repository |
 | **Performance** | cursor pagination (no `COUNT`, no `OFFSET`), three sort orders each backed by an index, trigram index for the title search, `Cache-Control` + `ETag`/`304` on reads, shared user lookups, configurable pool |
 | **API** | `PATCH /ads/{id}`, sorting, errors as RFC 9457 `application/problem+json` with a stable `code`, OpenAPI served at `/docs` and checked by a test against the routes |
 | **Operations** | versioned migrations (goose) with the sample data kept apart, `/health` (alive) vs `/ready` (database), request ids and structured logs, Prometheus metrics on a private port, background purge, graceful shutdown |
-| **Quality** | unit and integration tests, race detector, coverage gate, `golangci-lint`, `govulncheck`, Trivy image scan, k6 load test, CI |
+| **Quality** | unit and integration tests, race detector, coverage gate, `golangci-lint`, `govulncheck`, Trivy image scan, k6 load test, CI, thin handlers (the request is read and checked by small functions, every failure goes through one `writeError`) and a doc comment on every package |
 
 ## Evidence
 
@@ -98,9 +98,9 @@ Measured on the final code:
 
 | | |
 |---|---|
-| Tests | **301** tests and sub-tests, 0 failure (unit and integration, race detector on) |
+| Tests | **312** tests and sub-tests, 0 failure (unit and integration, race detector on) |
 | Integration | 11 tests against a real PostgreSQL: quota and idempotency under concurrency, atomic import, pagination exact in every order, ownership, soft delete, constraints, purge |
-| Coverage | **95%** of the statements of `ads/` and `common/` with the unit tests alone; `make cover` fails below 85% and runs in the CI |
+| Coverage | **96%** of the statements of `ads/` and `common/` with the unit tests alone; `make cover` fails below 85% and runs in the CI |
 | Static analysis | `golangci-lint` 0 issue, `govulncheck` 0 vulnerability, Trivy 0 HIGH/CRITICAL on the image |
 | Load (k6, local machine, 100 ads) | ~7 700 requests/s, p95 13.7 ms, 0% errors with 40 readers and 2 writers |
 
