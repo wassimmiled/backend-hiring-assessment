@@ -1,0 +1,20 @@
+# Build and test output
+/bin/
+*.test
+*.out
+coverage.html
+
+# Secrets and local configuration: never commit them
+.env
+.env.*
+*.pem
+*.key
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local tooling
+.claude/
