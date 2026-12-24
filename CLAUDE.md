@@ -21,7 +21,7 @@ make lint                            # golangci-lint (config in .golangci.yml); 
 docker run --rm -v "$PWD":/app -v gocache:/go -w /app golang:1.26 go test ./ads/internal/cmd/ads-api/usecase -run TestCreateAd   # one package / test
 ```
 
-Config is env-based, see the table in `README.md` (`ads/internal/cmd/ads-api/config.go`).
+Config is env-based, see the table in `docs/WORK.md` (`ads/internal/cmd/ads-api/config.go`).
 
 ## Architecture
 
@@ -41,7 +41,7 @@ Shared code:
 
 ## Behaviours worth knowing
 
-How and why each INSTRUCTIONS.md item was handled is in `docs/DECISIONS.md`. Things that are easy to get wrong:
+How and why each INSTRUCTIONS.md item was handled is in `docs/WORK.md`. Things that are easy to get wrong:
 
 - **Money is cents everywhere.** The API exposes `price` (euros, float) and the deprecated `price_cents`; conversion and rounding live in `http/request.go`.
 - **`GET /ads/{id}`** adds the owner's `username` through `users/pkg` wrapped in `usercache` (TTL, singleflight, failures remembered 10s). A failing user service degrades to an ad without username, never to an error.
