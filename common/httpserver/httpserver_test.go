@@ -60,29 +60,38 @@ func start(t *testing.T, addr string, opts ...Option) (stop func() error) {
 	}
 }
 
-func get(t *testing.T, client *http.Client, url string) *http.Response {
+// get calls the server until it answers, and returns the status code and the TLS version it was served with (0 without TLS).
+func get(t *testing.T, client *http.Client, url string) (status int, tlsVersion uint16) {
 	t.Helper()
 
-	var (
-		resp *http.Response
-		err  error
-	)
+	var lastErr error
 
 	require.Eventually(t, func() bool {
-		resp, err = client.Get(url)
-		return err == nil
-	}, 5*time.Second, 20*time.Millisecond, "the server never answered: %v", err)
+		resp, err := client.Get(url)
+		if err != nil {
+			lastErr = err
 
-	return resp
+			return false
+		}
+		defer resp.Body.Close()
+
+		status = resp.StatusCode
+		if resp.TLS != nil {
+			tlsVersion = resp.TLS.Version
+		}
+
+		return true
+	}, 5*time.Second, 20*time.Millisecond, "the server never answered: %v", lastErr)
+
+	return status, tlsVersion
 }
 
 func TestRunServesAndShutsDownGracefully(t *testing.T) {
 	addr := freeAddr(t)
 	stop := start(t, addr)
 
-	resp := get(t, http.DefaultClient, "http://"+addr)
-	require.NoError(t, resp.Body.Close())
-	assert.Equal(t, http.StatusNoContent, resp.StatusCode)
+	status, _ := get(t, http.DefaultClient, "http://"+addr)
+	assert.Equal(t, http.StatusNoContent, status)
 
 	assert.NoError(t, stop())
 }
@@ -104,11 +113,10 @@ func TestRunServesTLS(t *testing.T) {
 	stop := start(t, addr, WithTLS(certFile, keyFile))
 
 	client := &http.Client{Transport: &http.Transport{TLSClientConfig: &tls.Config{InsecureSkipVerify: true}}} //nolint:gosec // a self-signed certificate made for this test
-	resp := get(t, client, "https://"+addr)
-	require.NoError(t, resp.Body.Close())
+	status, version := get(t, client, "https://"+addr)
 
-	assert.Equal(t, http.StatusNoContent, resp.StatusCode)
-	assert.GreaterOrEqual(t, int(resp.TLS.Version), int(tls.VersionTLS12))
+	assert.Equal(t, http.StatusNoContent, status)
+	assert.GreaterOrEqual(t, int(version), int(tls.VersionTLS12))
 	assert.NoError(t, stop())
 }
 
