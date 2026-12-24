@@ -112,8 +112,8 @@ The coverage excludes the hand-written DAO mock, the OpenAPI package (no stateme
 - **Per-instance state**: the rate limit and the nickname cache live in memory. A shared cache (Redis) and a gateway-level limit are the next step if one instance is not enough.
 - **Distributed tracing** (OpenTelemetry) needs a collector; request ids and metrics are in place.
 - **Full-text search** was not added: the trigram index serves substring search; `tsvector` is worth it only if relevance ranking becomes a requirement.
-- **No foreign key** from `ads.user_id` to users: the users service is another system.
-- **Behaviour changes for clients** to announce: the listing is capped at 20 ads by default (use `next_cursor`), and updating or deleting someone else's ad answers `404`.
+- **No foreign key** from `ads.user_id` to users: the users service is another system, and checking the owner on every write would make writes depend on it. It could be an opt-in check through the users client.
+- **Behaviour changes for clients** (the listing is capped at 20 ads by default, updating or deleting someone else's ad answers `404`, and a few more) are listed with what a client has to do in [CHANGELOG.md](../CHANGELOG.md).
 - The load test uses a small data set on a laptop: it shows no regression, not a capacity figure.
 
 ---
