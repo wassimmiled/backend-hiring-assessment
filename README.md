@@ -10,7 +10,12 @@ Please refer to [these instructions](INSTRUCTIONS.md).
 
 # My work
 
-What was done for each task of the instructions, how, and what was verified: [docs/WORK.md](docs/WORK.md).
+What was done for each task of the instructions, how, and what was verified: [docs/WORK.md](docs/WORK.md). What a client can notice compared with the original: [CHANGELOG.md](CHANGELOG.md).
+
+Once the stack is running (`docker compose up -d --build`), the API documentation is served by the API itself:
+
+- **Swagger UI**, to try every endpoint: <http://localhost:8080/docs>
+- OpenAPI document: <http://localhost:8080/openapi.yaml>
 
 # Ads API
 
