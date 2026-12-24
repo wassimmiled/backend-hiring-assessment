@@ -93,3 +93,60 @@ func TestRateLimit(t *testing.T) {
 		}
 	})
 }
+
+func TestCORS(t *testing.T) {
+	ok := http.HandlerFunc(func(rw http.ResponseWriter, _ *http.Request) { rw.WriteHeader(http.StatusOK) })
+	h := CORS([]string{"https://app.example.com"})(ok)
+
+	t.Run("allows a listed origin", func(t *testing.T) {
+		rec := serve(h, func(r *http.Request) { r.Header.Set("Origin", "https://app.example.com") })
+		assert.Equal(t, "https://app.example.com", rec.Header().Get("Access-Control-Allow-Origin"))
+		assert.Contains(t, rec.Header().Get("Vary"), "Origin")
+	})
+
+	t.Run("ignores an unlisted origin", func(t *testing.T) {
+		rec := serve(h, func(r *http.Request) { r.Header.Set("Origin", "https://evil.example.com") })
+		assert.Empty(t, rec.Header().Get("Access-Control-Allow-Origin"))
+	})
+
+	t.Run("answers the preflight", func(t *testing.T) {
+		rec := serve(h, func(r *http.Request) {
+			r.Method = http.MethodOptions
+			r.Header.Set("Origin", "https://app.example.com")
+			r.Header.Set("Access-Control-Request-Method", "PATCH")
+		})
+		assert.Equal(t, http.StatusNoContent, rec.Code)
+		assert.Contains(t, rec.Header().Get("Access-Control-Allow-Methods"), "PATCH")
+		assert.Contains(t, rec.Header().Get("Access-Control-Allow-Headers"), "Idempotency-Key")
+	})
+
+	t.Run("is disabled without allowed origins", func(t *testing.T) {
+		rec := serve(CORS(nil)(ok), func(r *http.Request) { r.Header.Set("Origin", "https://app.example.com") })
+		assert.Empty(t, rec.Header().Get("Access-Control-Allow-Origin"))
+	})
+}
+
+func TestClientIP(t *testing.T) {
+	trusted, err := ParseCIDRs([]string{"10.0.0.0/8"})
+	require.NoError(t, err)
+
+	req := func(peer, forwarded string) *http.Request {
+		r := httptest.NewRequest(http.MethodGet, "/", nil)
+		r.RemoteAddr = peer + ":4000"
+
+		if forwarded != "" {
+			r.Header.Set("X-Forwarded-For", forwarded)
+		}
+
+		return r
+	}
+
+	assert.Equal(t, "203.0.113.9", ClientIP(req("203.0.113.9", ""), trusted), "direct client")
+	assert.Equal(t, "203.0.113.9", ClientIP(req("203.0.113.9", "1.1.1.1"), trusted), "a forged header from an untrusted peer is ignored")
+	assert.Equal(t, "198.51.100.7", ClientIP(req("10.0.0.5", "198.51.100.7"), trusted), "the client behind a trusted proxy")
+	assert.Equal(t, "198.51.100.7", ClientIP(req("10.0.0.5", "6.6.6.6, 198.51.100.7, 10.0.0.9"), trusted), "forged entries on the left are skipped, trusted hops on the right too")
+	assert.Equal(t, "10.0.0.5", ClientIP(req("10.0.0.5", ""), trusted), "no forwarded header: the proxy itself")
+
+	_, err = ParseCIDRs([]string{"not-a-network"})
+	assert.Error(t, err)
+}

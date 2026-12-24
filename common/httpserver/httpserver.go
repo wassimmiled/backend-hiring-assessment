@@ -2,6 +2,7 @@ package httpserver
 
 import (
 	"context"
+	"crypto/tls"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -11,8 +12,23 @@ import (
 	"time"
 )
 
+type options struct{ certFile, keyFile string }
+
+// Option customizes Run.
+type Option func(*options)
+
+// WithTLS serves HTTPS with the given certificate and key files (TLS 1.2 minimum). Without it the server speaks plain HTTP, which is fine behind a load balancer that terminates TLS.
+func WithTLS(certFile, keyFile string) Option {
+	return func(o *options) { o.certFile, o.keyFile = certFile, keyFile }
+}
+
 // Run serves handler on addr until the process receives SIGINT or SIGTERM, then gives in-flight requests a few seconds to complete.
-func Run(ctx context.Context, addr string, handler http.Handler) error {
+func Run(ctx context.Context, addr string, handler http.Handler, opts ...Option) error {
+	var cfg options
+	for _, opt := range opts {
+		opt(&cfg)
+	}
+
 	ctx, stop := signal.NotifyContext(ctx, syscall.SIGINT, syscall.SIGTERM)
 	defer stop()
 
@@ -26,9 +42,21 @@ func Run(ctx context.Context, addr string, handler http.Handler) error {
 		MaxHeaderBytes:    16 << 10,
 	}
 
+	useTLS := cfg.certFile != "" && cfg.keyFile != ""
+	if useTLS {
+		server.TLSConfig = &tls.Config{MinVersion: tls.VersionTLS12}
+	}
+
 	serverErrors := make(chan error, 1)
 	go func() {
-		slog.Info("listening", "address", addr)
+		slog.Info("listening", "address", addr, "tls", useTLS)
+
+		if useTLS {
+			serverErrors <- server.ListenAndServeTLS(cfg.certFile, cfg.keyFile)
+
+			return
+		}
+
 		serverErrors <- server.ListenAndServe()
 	}()
 

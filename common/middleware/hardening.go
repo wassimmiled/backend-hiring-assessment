@@ -3,9 +3,11 @@ package middleware
 import (
 	"crypto/rand"
 	"encoding/hex"
+	"fmt"
 	"log/slog"
 	"net"
 	"net/http"
+	"strings"
 	"sync"
 	"time"
 
@@ -77,8 +79,8 @@ type visitor struct {
 
 // RateLimit limits each client IP to rps requests per second with bursts of burst, and answers 429 beyond. The counters live in the memory of the instance, so with several instances the effective limit is multiplied; a gateway remains the right place for a global limit. A non-positive rps disables the limit.
 //
-// The client is identified by the TCP peer address: X-Forwarded-For is deliberately ignored as any caller can forge it.
-func RateLimit(rps float64, burst int) func(http.Handler) http.Handler {
+// The client is identified by the TCP peer address. Behind a load balancer every client would look alike, so when the peer is one of trustedProxies the client is read from X-Forwarded-For instead (the closest entry that is not itself a trusted proxy). From anyone else the header is ignored, as any caller can forge it.
+func RateLimit(rps float64, burst int, trustedProxies ...*net.IPNet) func(http.Handler) http.Handler {
 	if rps <= 0 {
 		return func(next http.Handler) http.Handler { return next }
 	}
@@ -117,12 +119,7 @@ func RateLimit(rps float64, burst int) func(http.Handler) http.Handler {
 
 	return func(next http.Handler) http.Handler {
 		return http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-			ip, _, err := net.SplitHostPort(r.RemoteAddr)
-			if err != nil {
-				ip = r.RemoteAddr
-			}
-
-			if !allow(ip) {
+			if !allow(ClientIP(r, trustedProxies)) {
 				problem.WriteRetry(rw, http.StatusTooManyRequests, "rate_limited", "too many requests, slow down", 1)
 
 				return
@@ -131,4 +128,62 @@ func RateLimit(rps float64, burst int) func(http.Handler) http.Handler {
 			next.ServeHTTP(rw, r)
 		})
 	}
+}
+
+// ClientIP returns the address of the caller: the TCP peer, or, when that peer is a trusted proxy, the client it forwarded.
+func ClientIP(r *http.Request, trustedProxies []*net.IPNet) string {
+	peer, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		peer = r.RemoteAddr
+	}
+
+	if !isTrusted(peer, trustedProxies) {
+		return peer
+	}
+
+	// Each proxy appends the address it received the request from: walk the chain from the end, skipping our own proxies.
+	forwarded := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
+	for i := len(forwarded) - 1; i >= 0; i-- {
+		candidate := strings.TrimSpace(forwarded[i])
+		if net.ParseIP(candidate) == nil {
+			continue
+		}
+
+		if !isTrusted(candidate, trustedProxies) {
+			return candidate
+		}
+	}
+
+	return peer
+}
+
+func isTrusted(ip string, trusted []*net.IPNet) bool {
+	parsed := net.ParseIP(ip)
+	if parsed == nil {
+		return false
+	}
+
+	for _, network := range trusted {
+		if network.Contains(parsed) {
+			return true
+		}
+	}
+
+	return false
+}
+
+// ParseCIDRs parses networks such as "10.0.0.0/8".
+func ParseCIDRs(items []string) ([]*net.IPNet, error) {
+	networks := make([]*net.IPNet, 0, len(items))
+
+	for _, item := range items {
+		_, network, err := net.ParseCIDR(item)
+		if err != nil {
+			return nil, fmt.Errorf("invalid network %q: %w", item, err)
+		}
+
+		networks = append(networks, network)
+	}
+
+	return networks, nil
 }

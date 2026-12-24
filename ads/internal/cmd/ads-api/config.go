@@ -4,6 +4,8 @@ import (
 	"os"
 	"strconv"
 	"time"
+
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
 )
 
 // Config holds everything the API needs to start.
@@ -28,6 +30,13 @@ type Config struct {
 	// RateLimitRPS and RateLimitBurst limit the requests of each client IP. A zero RateLimitRPS disables the limit.
 	RateLimitRPS   float64
 	RateLimitBurst int
+	// CORSAllowedOrigins lists the browser origins allowed to call the API (comma separated). Empty means same-origin only.
+	CORSAllowedOrigins []string
+	// TrustedProxies lists the networks (CIDR, comma separated) whose X-Forwarded-For header is believed when rate limiting.
+	TrustedProxies []string
+	// TLSCertFile and TLSKeyFile enable HTTPS. Leave them empty behind a load balancer that terminates TLS.
+	TLSCertFile string
+	TLSKeyFile  string
 	// PurgeInterval is how often expired quota logs and import records are deleted.
 	PurgeInterval time.Duration
 	// ImportKeyRetention is how long the result of an import stays replayable through its Idempotency-Key.
@@ -50,6 +59,10 @@ func Load() Config {
 		UserCacheTTL:       duration("USER_CACHE_TTL", 5*time.Minute),
 		RateLimitRPS:       float("RATE_LIMIT_RPS", 50),
 		RateLimitBurst:     integer("RATE_LIMIT_BURST", 100),
+		CORSAllowedOrigins: middleware.SplitList(os.Getenv("CORS_ALLOWED_ORIGINS")),
+		TrustedProxies:     middleware.SplitList(os.Getenv("RATE_LIMIT_TRUSTED_PROXIES")),
+		TLSCertFile:        text("TLS_CERT_FILE", ""),
+		TLSKeyFile:         text("TLS_KEY_FILE", ""),
 		PurgeInterval:      duration("PURGE_INTERVAL", time.Hour),
 		ImportKeyRetention: duration("IMPORT_KEY_RETENTION", 7*24*time.Hour),
 		DeletedAdRetention: duration("DELETED_AD_RETENTION", 30*24*time.Hour),

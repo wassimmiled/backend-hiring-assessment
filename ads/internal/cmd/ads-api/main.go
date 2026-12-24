@@ -67,11 +67,23 @@ func run() error {
 		ListAds:   usecase.NewListAdsFunc(adDAO),
 	})
 
+	trustedProxies, err := middleware.ParseCIDRs(cfg.TrustedProxies)
+	if err != nil {
+		return err
+	}
+
 	handler := middleware.RequestLogger(
 		middleware.SecurityHeaders(
-			middleware.RateLimit(cfg.RateLimitRPS, cfg.RateLimitBurst)(router),
+			middleware.CORS(cfg.CORSAllowedOrigins)(
+				middleware.RateLimit(cfg.RateLimitRPS, cfg.RateLimitBurst, trustedProxies...)(router),
+			),
 		),
 	)
 
-	return httpserver.Run(ctx, cfg.HTTPAddr, handler)
+	var serverOptions []httpserver.Option
+	if cfg.TLSCertFile != "" && cfg.TLSKeyFile != "" {
+		serverOptions = append(serverOptions, httpserver.WithTLS(cfg.TLSCertFile, cfg.TLSKeyFile))
+	}
+
+	return httpserver.Run(ctx, cfg.HTTPAddr, handler, serverOptions...)
 }
