@@ -13,6 +13,7 @@ import (
 func TestOpenAPIIsValidAndComplete(t *testing.T) {
 	var doc struct {
 		OpenAPI    string                    `yaml:"openapi"`
+		Servers    []struct{ URL string }    `yaml:"servers"`
 		Paths      map[string]map[string]any `yaml:"paths"`
 		Components struct {
 			Schemas map[string]any `yaml:"schemas"`
@@ -20,6 +21,13 @@ func TestOpenAPIIsValidAndComplete(t *testing.T) {
 	}
 	require.NoError(t, yaml.Unmarshal(OpenAPI, &doc), "the spec must be valid YAML")
 	assert.True(t, strings.HasPrefix(doc.OpenAPI, "3."))
+
+	// An absolute server URL turns every "Try it out" of Swagger UI into a cross-origin request as soon as the page is opened from another address, and the browser blocks it.
+	require.NotEmpty(t, doc.Servers)
+
+	for _, server := range doc.Servers {
+		assert.True(t, strings.HasPrefix(server.URL, "/"), "server %q must be relative to the page", server.URL)
+	}
 
 	// Every route the API serves must be documented.
 	for path, methods := range map[string][]string{

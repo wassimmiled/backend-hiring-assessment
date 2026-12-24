@@ -9,8 +9,10 @@ info:
   version: "1.0.0"
 
 servers:
-  - url: http://localhost:8080
-    description: Local development server
+  # Relative on purpose: Swagger UI then calls the server that served it, whatever its address (localhost, 127.0.0.1, a
+  # host name, a tunnel). A hard-coded absolute URL makes every "Try it out" a cross-origin request that the browser blocks.
+  - url: /
+    description: The server this document was served from
 
 paths:
   /health:
