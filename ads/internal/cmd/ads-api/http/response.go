@@ -6,6 +6,8 @@ import (
 	"encoding/json"
 	"net/http"
 	"strings"
+
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/problem"
 )
 
 // cacheControl lets shared caches and browsers reuse a read for a few seconds, which absorbs bursts on the hottest endpoints at the price of a short staleness.
@@ -15,7 +17,7 @@ const cacheControl = "public, max-age=5"
 func writeCacheableJSON(rw http.ResponseWriter, r *http.Request, v any) {
 	body, err := json.Marshal(v)
 	if err != nil {
-		rw.WriteHeader(http.StatusInternalServerError)
+		problem.Write(rw, http.StatusInternalServerError, "internal_error", "unexpected error")
 
 		return
 	}

@@ -17,6 +17,7 @@ import (
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/problem"
 )
 
 func newCreateAdServer(fn usecase.CreateAdFunc) *httptest.Server {
@@ -123,6 +124,12 @@ func TestHandlerCreateAd(t *testing.T) {
 
 		assert.Equal(t, http.StatusTooManyRequests, resp.StatusCode)
 		assert.Equal(t, "5401", resp.Header.Get("Retry-After"))
+		assert.Equal(t, "application/problem+json", resp.Header.Get("Content-Type"))
+
+		var p problem.Problem
+		require.NoError(t, json.NewDecoder(resp.Body).Decode(&p))
+		assert.Equal(t, "quota_exceeded", p.Code)
+		assert.Equal(t, 5401, p.RetryAfterSeconds)
 	})
 
 	t.Run("returns 400 when the ad is invalid", func(t *testing.T) {

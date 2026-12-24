@@ -5,11 +5,11 @@ import (
 	"errors"
 	"math"
 	"net/http"
-	"strconv"
 	"strings"
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/problem"
 )
 
 type createAdBody struct {
@@ -36,12 +36,12 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 
 		priceCents, err := resolveCents(body.PriceCents, body.Price)
 		if err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+			problem.Write(rw, http.StatusBadRequest, "invalid_price", err.Error())
 			return
 		}
 
 		if err := validateAd(body.Title, body.PhotoURL, priceCents); err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+			problem.Write(rw, http.StatusBadRequest, "invalid_ad", err.Error())
 			return
 		}
 
@@ -54,13 +54,13 @@ func handlerCreateAd(createAd usecase.CreateAdFunc) http.HandlerFunc {
 		if err != nil {
 			var quotaErr usecase.QuotaExceededError
 			if errors.As(err, &quotaErr) {
-				rw.Header().Set("Retry-After", strconv.Itoa(int(math.Ceil(quotaErr.RetryAfter.Seconds()))))
-				rw.WriteHeader(http.StatusTooManyRequests)
+				problem.WriteRetry(rw, http.StatusTooManyRequests, "quota_exceeded",
+					"you can publish at most 5 ads per 24 hours", int(math.Ceil(quotaErr.RetryAfter.Seconds())))
 
 				return
 			}
 
-			rw.WriteHeader(http.StatusInternalServerError)
+			problem.Write(rw, http.StatusInternalServerError, "internal_error", "unexpected error")
 			return
 		}
 

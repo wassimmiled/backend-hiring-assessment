@@ -6,6 +6,7 @@ import (
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/problem"
 )
 
 // Usecases groups the business functions the HTTP layer depends on.
@@ -40,7 +41,7 @@ func NewRouter(usecases Usecases) http.Handler {
 	mux.HandleFunc("GET /ready", func(rw http.ResponseWriter, r *http.Request) {
 		if usecases.Ready != nil {
 			if err := usecases.Ready(r.Context()); err != nil {
-				rw.WriteHeader(http.StatusServiceUnavailable)
+				problem.Write(rw, http.StatusServiceUnavailable, "not_ready", "a dependency is unavailable")
 
 				return
 			}

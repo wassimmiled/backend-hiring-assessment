@@ -7,6 +7,7 @@ import (
 
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/domain"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/problem"
 )
 
 type listAdsItem struct {
@@ -54,7 +55,7 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 		if raw := q.Get("limit"); raw != "" {
 			limit, err := strconv.Atoi(raw)
 			if err != nil || limit < 1 {
-				rw.WriteHeader(http.StatusBadRequest)
+				problem.Write(rw, http.StatusBadRequest, "invalid_parameter", "limit must be an integer between 1 and 100")
 				return
 			}
 
@@ -64,7 +65,7 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 		if raw := q.Get("cursor"); raw != "" {
 			after, err := decodeCursor(raw)
 			if err != nil {
-				rw.WriteHeader(http.StatusBadRequest)
+				problem.Write(rw, http.StatusBadRequest, "invalid_parameter", "cursor is not valid")
 				return
 			}
 
@@ -73,13 +74,13 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 
 		minPrice, err := queryCents(q, "min_price_cents", "min_price")
 		if err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+			problem.Write(rw, http.StatusBadRequest, "invalid_parameter", "min_price / min_price_cents is not a valid, non-negative amount")
 			return
 		}
 
 		maxPrice, err := queryCents(q, "max_price_cents", "max_price")
 		if err != nil {
-			rw.WriteHeader(http.StatusBadRequest)
+			problem.Write(rw, http.StatusBadRequest, "invalid_parameter", "max_price / max_price_cents is not a valid, non-negative amount")
 			return
 		}
 
@@ -88,7 +89,7 @@ func handlerListAds(listAds usecase.ListAdsFunc) http.HandlerFunc {
 
 		page, err := listAds(r.Context(), req)
 		if err != nil {
-			rw.WriteHeader(http.StatusInternalServerError)
+			problem.Write(rw, http.StatusInternalServerError, "internal_error", "unexpected error")
 			return
 		}
 

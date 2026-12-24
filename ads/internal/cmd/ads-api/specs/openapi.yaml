@@ -2,7 +2,10 @@ openapi: "3.0.3"
 
 info:
   title: Ads API
-  description: Classified ads — list, read, and create ads.
+  description: |
+    Classified ads — list, read, create, update and delete ads.
+
+    Every error response is an `application/problem+json` document (RFC 9457, see the `Problem` schema): switch on `code`, show `detail`.
   version: "1.0.0"
 
 servers:
@@ -260,6 +263,31 @@ components:
       description: The caller's user ID. No token validation is performed — the value is used as-is as the owner identifier.
 
   schemas:
+    Problem:
+      type: object
+      required: [type, title, status, code]
+      properties:
+        type:
+          type: string
+          example: about:blank
+        title:
+          type: string
+          example: Too Many Requests
+        status:
+          type: integer
+          example: 429
+        code:
+          type: string
+          description: Stable identifier to switch on.
+          example: quota_exceeded
+        detail:
+          type: string
+          example: you can publish at most 5 ads per 24 hours
+        retry_after_seconds:
+          type: integer
+          description: Present when retrying later can succeed (rate limit, quota).
+          example: 5400
+
     Ad:
       type: object
       required: [id, title, price, price_cents, photo_url, user_id, created_at]

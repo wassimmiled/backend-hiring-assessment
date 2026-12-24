@@ -6,10 +6,10 @@ import (
 	"log/slog"
 	"net"
 	"net/http"
-	"strconv"
 	"sync"
 	"time"
 
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/problem"
 	"golang.org/x/time/rate"
 )
 
@@ -123,8 +123,7 @@ func RateLimit(rps float64, burst int) func(http.Handler) http.Handler {
 			}
 
 			if !allow(ip) {
-				rw.Header().Set("Retry-After", strconv.Itoa(1))
-				rw.WriteHeader(http.StatusTooManyRequests)
+				problem.WriteRetry(rw, http.StatusTooManyRequests, "rate_limited", "too many requests, slow down", 1)
 
 				return
 			}

@@ -9,6 +9,7 @@ import (
 	adsdao "github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/dao"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/ads/internal/cmd/ads-api/usecase"
 	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/middleware"
+	"github.mpi-internal.com/leboncoin/backend-hiring-assessment/common/problem"
 )
 
 const (
@@ -41,7 +42,7 @@ func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 
 		key := r.Header.Get(idempotencyKeyHeader)
 		if len(body.Ads) > maxImportAds || len(key) > maxIdempotencyKeyLength {
-			rw.WriteHeader(http.StatusBadRequest)
+			problem.Write(rw, http.StatusBadRequest, "invalid_import", "at most 1000 ads and an Idempotency-Key of at most 255 characters")
 			return
 		}
 
@@ -49,12 +50,12 @@ func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 		for _, item := range body.Ads {
 			priceCents, err := resolveCents(item.PriceCents, item.Price)
 			if err != nil {
-				rw.WriteHeader(http.StatusBadRequest)
+				problem.Write(rw, http.StatusBadRequest, "invalid_price", err.Error())
 				return
 			}
 
 			if err := validateAd(item.Title, item.PhotoURL, priceCents); err != nil {
-				rw.WriteHeader(http.StatusBadRequest)
+				problem.Write(rw, http.StatusBadRequest, "invalid_ad", err.Error())
 				return
 			}
 
@@ -71,10 +72,12 @@ func handlerImportAds(importAds usecase.ImportAdsFunc) http.HandlerFunc {
 			})
 			if err != nil {
 				switch {
-				case errors.Is(err, usecase.ErrIdempotencyKeyReused), errors.Is(err, adsdao.ErrUnknownOwner):
-					rw.WriteHeader(http.StatusUnprocessableEntity)
+				case errors.Is(err, usecase.ErrIdempotencyKeyReused):
+					problem.Write(rw, http.StatusUnprocessableEntity, "idempotency_key_reused", "this Idempotency-Key was already used with a different payload")
+				case errors.Is(err, adsdao.ErrUnknownOwner):
+					problem.Write(rw, http.StatusUnprocessableEntity, "unknown_owner", "the owner does not exist")
 				default:
-					rw.WriteHeader(http.StatusInternalServerError)
+					problem.Write(rw, http.StatusInternalServerError, "internal_error", "unexpected error")
 				}
 
 				return
