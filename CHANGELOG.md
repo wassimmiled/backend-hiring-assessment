@@ -28,6 +28,7 @@ Additive changes that need no action: `price` (euros, float) next to `price_cent
 - The database schema is applied by versioned migrations (goose) when the service starts (`MIGRATE_ON_START`). The sample ads are no longer part of the migrations: they are loaded into an empty table only with `SEED_DATA=true` (the compose file sets it). A database created before this change has to be baselined once, or recreated.
 - New settings, all optional: `RATE_LIMIT_*`, `CORS_ALLOWED_ORIGINS`, `TLS_*`, `METRICS_ADDR`, `DB_MAX_*_CONNS`, `PURGE_INTERVAL`, `IMPORT_KEY_RETENTION`, `DELETED_AD_RETENTION`, `USER_CACHE_TTL`.
 - The Prometheus metrics are served on their own port (`:9090`), which must not be exposed publicly.
+- In `docker-compose.yml`, the database (5432), the metrics (9090) and the users service (8081) are published on the loopback only; just the API (8080) is reachable from the network.
 - `/health` still tells that the process is alive; `/ready` also checks the database.
 - A background job deletes the expired quota records, import records and soft-deleted ads.
 
